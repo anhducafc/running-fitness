@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VMM — Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="coros_data.js"></script>
+<style>
+:root{
+  --bg:#0B0F19;--surface:#131929;--surface2:#1A2238;--border:#253047;
+  --text:#E8EFF8;--muted:#6B7FA3;
+  --ctl:#4FC3F7;--atl:#EF5350;--tsb:#66BB6A;--tss:#FFB300;
+  --blue:#4FC3F7;--green:#66BB6A;--amber:#FFB300;--red:#EF5350;
+  --purple:#CE93D8;--cyan:#26C6DA;--orange:#FFA726;
+  --r:10px;--font:'Inter',-apple-system,sans-serif;--mono:'SF Mono','Fira Code',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;min-height:100vh}
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:12px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.topbar h1{font-size:15px;font-weight:600}
+.topbar a{font-size:12px;color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:6px;border:1px solid var(--border)}
+.topbar a:hover{border-color:var(--blue);color:var(--blue)}
+.shell{max-width:1400px;margin:0 auto;padding:20px 20px 60px}
+
+/* Date range */
+.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r)}
+.ctrl-label{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+input[type=date]{background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:6px 10px;font-size:12px;font-family:var(--font)}
+input[type=date]:focus{outline:none;border-color:var(--blue)}
+.btn{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;font-size:11px;font-weight:600;border-radius:6px;border:1px solid var(--border);cursor:pointer;background:var(--surface2);color:var(--muted);transition:all .15s}
+.btn:hover,.btn.active{background:var(--blue);border-color:var(--blue);color:#000}
+.divider-v{width:1px;height:24px;background:var(--border)}
+
+/* Metric toggles */
+.metric-toggles{display:flex;gap:6px;flex-wrap:wrap}
+.mtog{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;border:2px solid;cursor:pointer;font-size:11px;font-weight:600;transition:all .15s;user-select:none}
+.mtog.off{opacity:.35;filter:grayscale(.8)}
+
+/* Main chart */
+.chart-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:18px;margin-bottom:16px}
+.chart-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.chart-wrap{position:relative}
+.chart-wrap.main{height:340px}
+.chart-wrap.sm{height:180px}
+
+/* Stats strip */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px}
+.stat-label{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.stat-val{font-size:22px;font-weight:700;font-family:var(--mono);color:var(--text)}
+.stat-sub{font-size:10px;color:var(--muted);margin-top:2px}
+
+/* Grid */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:16px}
+@media(max-width:900px){.g2,.g3{grid-template-columns:1fr}}
+
+/* Tooltip override */
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>📊 Analytics</h1>
+  <a href="index.html">← Dashboard</a>
+  <span style="flex:1"></span>
+  <span style="font-size:11px;color:var(--muted)">Data: Strava TSS + Coros Health · VMM 100km 19/09/2026</span>
+</div>
+
+<div class="shell">
+
+  <!-- DATE RANGE -->
+  <div class="controls">
+    <span class="ctrl-label">Khoảng thời gian</span>
+    <input type="date" id="date-from" value="2026-04-01">
+    <span style="color:var(--muted)">→</span>
+    <input type="date" id="date-to" value="2026-07-01">
+    <div class="divider-v"></div>
+    <button class="btn" onclick="setRange(30)">30d</button>
+    <button class="btn" onclick="setRange(60)">60d</button>
+    <button class="btn active" onclick="setRange(90)">90d</button>
+    <button class="btn" onclick="setRange(180)">180d</button>
+    <div class="divider-v"></div>
+    <button class="btn" style="background:var(--green);border-color:var(--green);color:#000" onclick="applyRange()">▶ Áp dụng</button>
+  </div>
+
+  <!-- METRIC TOGGLES -->
+  <div class="chart-card" style="margin-bottom:16px">
+    <div class="chart-title">Chọn chỉ số hiển thị <span style="font-size:10px;color:var(--muted);font-weight:400">(tối đa 4)</span></div>
+    <div class="metric-toggles" id="metric-toggles">
+      <div class="mtog active" data-metric="ctl"      style="border-color:var(--ctl);color:var(--ctl)"      onclick="toggleMetric(this,'ctl')">      📈 CTL (Fitness)</div>
+      <div class="mtog active" data-metric="atl"      style="border-color:var(--atl);color:var(--atl)"      onclick="toggleMetric(this,'atl')">      🔥 ATL (Fatigue)</div>
+      <div class="mtog active" data-metric="tsb"      style="border-color:var(--tsb);color:var(--tsb)"      onclick="toggleMetric(this,'tsb')">      ⚡ TSB (Form)</div>
+      <div class="mtog active" data-metric="tss"      style="border-color:var(--tss);color:var(--tss)"      onclick="toggleMetric(this,'tss')">      💥 TSS/day</div>
+      <div class="mtog off"   data-metric="sleep"    style="border-color:var(--purple);color:var(--purple)"  onclick="toggleMetric(this,'sleep')">    😴 Sleep Score</div>
+      <div class="mtog off"   data-metric="stress"   style="border-color:var(--orange);color:var(--orange)"  onclick="toggleMetric(this,'stress')">   🧠 Stress</div>
+      <div class="mtog off"   data-metric="steps"    style="border-color:var(--cyan);color:var(--cyan)"      onclick="toggleMetric(this,'steps')">    👟 Steps</div>
+      <div class="mtog off"   data-metric="deep"     style="border-color:#9575CD;color:#9575CD"              onclick="toggleMetric(this,'deep')">     🌙 Deep Sleep (min)</div>
+      <div class="mtog off"   data-metric="rem"      style="border-color:#4DD0E1;color:#4DD0E1"              onclick="toggleMetric(this,'rem')">      💭 REM Sleep (min)</div>
+      <div class="mtog off"   data-metric="calories" style="border-color:var(--red);color:var(--red)"        onclick="toggleMetric(this,'calories')"> 🔥 Calories</div>
+      <div class="mtog off"   data-metric="exmin"    style="border-color:var(--green);color:var(--green)"    onclick="toggleMetric(this,'exmin')">    ⏱️ Exercise (min)</div>
+    </div>
+  </div>
+
+  <!-- MAIN COMPARISON CHART -->
+  <div class="chart-card">
+    <div class="chart-title">
+      Data Comparison Chart
+      <div style="display:flex;gap:6px" id="legend-strip"></div>
+    </div>
+    <div class="chart-wrap main"><canvas id="main-chart"></canvas></div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats" id="stats-strip"></div>
+
+  <!-- ROW 2 -->
+  <div class="g2">
+    <div class="chart-card">
+      <div class="chart-title">😴 Sleep Score — phân phối</div>
+      <div class="chart-wrap sm"><canvas id="sleep-dist"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">🧠 Stress vs Exercise load</div>
+      <div class="chart-wrap sm"><canvas id="stress-ex"></canvas></div>
+    </div>
+  </div>
+
+  <div class="g3">
+    <div class="chart-card">
+      <div class="chart-title">📊 Weekly TSS tích lũy</div>
+      <div class="chart-wrap sm"><canvas id="weekly-tss"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">🌙 Sleep stages breakdown</div>
+      <div class="chart-wrap sm"><canvas id="sleep-stages"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">👟 Steps daily</div>
+      <div class="chart-wrap sm"><canvas id="steps-chart"></canvas></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA SOURCES
+// ═══════════════════════════════════════════
+const COROS = window.COROS_HEALTH || {};
+const corosDaily = (window.COROS && window.COROS.daily) || {};
+
+// Will be populated from Strava (localStorage)
+let stravaActivities = [];
+let pmcSeries = [];
+
+// Active metrics
+let activeMetrics = new Set(['ctl','atl','tsb','tss']);
+let charts = {};
+
+// ═══════════════════════════════════════════
+// DATE UTILS
+// ═══════════════════════════════════════════
+function dateRange(from, to){
+  const out = [], d = new Date(from+'T12:00:00');
+  const end = new Date(to+'T12:00:00');
+  while(d <= end){ out.push(d.toISOString().slice(0,10)); d.setDate(d.getDate()+1); }
+  return out;
+}
+function setRange(days){
+  const to = new Date(); to.setDate(to.getDate()-1);
+  const from = new Date(); from.setDate(from.getDate()-days);
+  document.getElementById('date-from').value = from.toISOString().slice(0,10);
+  document.getElementById('date-to').value   = to.toISOString().slice(0,10);
+  document.querySelectorAll('.btn').forEach(b=>b.classList.remove('active'));
+  applyRange();
+}
+function applyRange(){ buildAll(); }
+
+function getDateRange(){
+  return {from: document.getElementById('date-from').value, to: document.getElementById('date-to').value};
+}
+
+// ═══════════════════════════════════════════
+// PMC from Strava
+// ═══════════════════════════════════════════
+function parseTSS(desc){
+  if(!desc) return null;
+  const m = desc.match(/(\d+)\s*Training Load/i);
+  return m ? parseInt(m[1]) : null;
+}
+
+// Build PMC series from COROS native ATL/CTL (primary) + activity TL for gaps
+function buildPMC(acts){
+  const C = window.COROS || {};
+  const nativeLoad = C.load || {};
+  const tlByDay = {};
+  (C.activities||[]).forEach(a=>{ if(a.tl) tlByDay[a.date]=(tlByDay[a.date]||0)+a.tl; });
+  
+  const allDates = new Set([...Object.keys(nativeLoad),...Object.keys(tlByDay)]);
+  const sorted = [...allDates].filter(d=>d>='2026-03-01').sort();
+  if(!sorted.length) return [];
+  
+  const series=[], CTL_K=1-Math.exp(-1/42), ATL_K=1-Math.exp(-1/7);
+  let ctl=0, atl=0;
+  const start = new Date(sorted[0]+'T12:00:00');
+  const end = new Date(); end.setDate(end.getDate()+1);
+  for(let d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
+    const ds = d.toISOString().slice(0,10);
+    if(nativeLoad[ds]){
+      ctl = nativeLoad[ds].ctl;
+      atl = nativeLoad[ds].atl;
+    } else {
+      const tl = tlByDay[ds]||0;
+      ctl = ctl+(tl-ctl)*CTL_K;
+      atl = atl+(tl-atl)*ATL_K;
+    }
+    series.push({date:ds, tss:tlByDay[ds]||0, ctl:+ctl.toFixed(1), atl:+atl.toFixed(1), tsb:+(ctl-atl).toFixed(1)});
+  }
+  return series;
+}
+
+// ═══════════════════════════════════════════
+// METRIC TOGGLE
+// ═══════════════════════════════════════════
+function toggleMetric(el, key){
+  if(activeMetrics.has(key)){
+    if(activeMetrics.size<=1) return; // always keep at least 1
+    activeMetrics.delete(key);
+    el.classList.add('off');
+  } else {
+    if(activeMetrics.size>=4){ alert('Tối đa 4 chỉ số cùng lúc'); return; }
+    activeMetrics.add(key);
+    el.classList.remove('off');
+  }
+  buildMainChart();
+}
+
+// ═══════════════════════════════════════════
+// METRIC DEFINITIONS
+// ═══════════════════════════════════════════
+const METRIC_DEF = {
+  ctl:      { label:'CTL (Fitness)',     color:'#4FC3F7', type:'line', src:'pmc',    key:'ctl',      yAxis:'y'  },
+  atl:      { label:'ATL (Fatigue)',     color:'#EF5350', type:'line', src:'pmc',    key:'atl',      yAxis:'y'  },
+  tsb:      { label:'TSB (Form)',        color:'#66BB6A', type:'line', src:'pmc',    key:'tsb',      yAxis:'y'  },
+  tss:      { label:'TSS/day',           color:'#FFB300', type:'bar',  src:'pmc',    key:'tss',      yAxis:'y2' },
+  sleep:    { label:'Sleep Score',       color:'#CE93D8', type:'line', src:'coros',  key:'sleepScore', yAxis:'y3'},
+  stress:   { label:'Stress',            color:'#FFA726', type:'line', src:'coros',  key:'stress',   yAxis:'y3' },
+  steps:    { label:'Steps (÷100)',      color:'#26C6DA', type:'bar',  src:'coros',  key:'steps',    yAxis:'y2' },
+  deep:     { label:'Deep Sleep (min)',  color:'#9575CD', type:'line', src:'coros',  key:'deepMin',  yAxis:'y2' },
+  rem:      { label:'REM Sleep (min)',   color:'#4DD0E1', type:'line', src:'coros',  key:'remMin',   yAxis:'y2' },
+  calories: { label:'Calories (÷10)',    color:'#EF5350', type:'bar',  src:'coros',  key:'cal',      yAxis:'y2' },
+  exmin:    { label:'Exercise (min)',    color:'#66BB6A', type:'bar',  src:'coros',  key:'exMin',    yAxis:'y2' },
+};
+
+// ═══════════════════════════════════════════
+// BUILD MAIN CHART
+// ═══════════════════════════════════════════
+function buildMainChart(){
+  const {from, to} = getDateRange();
+  const dates = dateRange(from, to);
+  const labels = dates.map(d=>d.slice(5).replace('-','/'));
+
+  // filter PMC
+  const pmcFiltered = {};
+  pmcSeries.forEach(p=>{ pmcFiltered[p.date]=p; });
+
+  const datasets = [];
+  [...activeMetrics].forEach(mkey=>{
+    const def = METRIC_DEF[mkey];
+    if(!def) return;
+    let data;
+    if(def.src==='pmc'){
+      data = dates.map(d=>{ const p=pmcFiltered[d]; return p?p[def.key]:null; });
+    } else {
+      data = dates.map(d=>{
+        const c = corosDaily[d];
+        if(!c) return null;
+        let v = c[def.key];
+        if(mkey==='steps' && v) v = +(v/100).toFixed(1);
+        if(mkey==='calories' && v) v = +(v/10).toFixed(1);
+        return v??null;
+      });
+    }
+    datasets.push({
+      label: def.label,
+      data,
+      type: def.type,
+      borderColor: def.color,
+      backgroundColor: def.type==='bar' ? def.color+'99' : def.color+'22',
+      fill: def.type==='line' && (mkey==='ctl'),
+      borderWidth: def.type==='line'?2:undefined,
+      pointRadius: 0,
+      tension: 0.3,
+      borderDash: mkey==='tsb'?[4,2]:undefined,
+      yAxisID: def.yAxis,
+      borderRadius: def.type==='bar'?2:undefined,
+      spanGaps: true,
+    });
+  });
+
+  // legend
+  document.getElementById('legend-strip').innerHTML = [...activeMetrics].map(m=>{
+    const d=METRIC_DEF[m];
+    return `<span style="font-size:10px;color:${d.color};font-weight:600;display:flex;align-items:center;gap:4px">
+      <span style="width:12px;height:3px;background:${d.color};display:inline-block;border-radius:2px"></span>${d.label}
+    </span>`;
+  }).join('');
+
+  const scales = {
+    x:{ ticks:{color:'#6B7FA3',font:{size:10},maxTicksLimit:18,autoSkip:true,maxRotation:0},grid:{color:'#1A2238'}},
+    y:{ position:'left', ticks:{color:'#6B7FA3',font:{size:10}}, grid:{color:'#1A2238'}, title:{display:true,text:'Load / Form',color:'#6B7FA3',font:{size:9}} },
+    y2:{ position:'right', ticks:{color:'#6B7FA3',font:{size:10}}, grid:{drawOnChartArea:false} },
+    y3:{ position:'right', min:0, ticks:{color:'#6B7FA3',font:{size:10}}, grid:{drawOnChartArea:false} },
+  };
+
+  // Debug: log data availability
+  console.log('PMC pts:', datasets.find(d=>d.label?.includes('CTL'))?.data?.filter(v=>v!=null).length||0,
+              'Coros pts:', datasets.find(d=>d.label?.includes('Sleep'))?.data?.filter(v=>v!=null).length||0);
+
+  if(charts.main) charts.main.destroy();
+  charts.main = new Chart(document.getElementById('main-chart'),{
+    type:'line',
+    data:{labels,datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{backgroundColor:'#1A2238',borderColor:'#253047',borderWidth:1,
+          titleColor:'#E8EFF8',bodyColor:'#6B7FA3',
+          callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y?.toFixed(1)??'—'}`}}
+      },
+      scales
+    }
+  });
+
+  buildStats(dates, pmcFiltered);
+}
+
+// ═══════════════════════════════════════════
+// STATS STRIP
+// ═══════════════════════════════════════════
+function buildStats(dates, pmcFiltered){
+  const el = document.getElementById('stats-strip');
+  const pmcPts = dates.map(d=>pmcFiltered[d]).filter(Boolean);
+  const corosPts = dates.map(d=>corosDaily[d]).filter(Boolean);
+  const avg = arr=>arr.length?+(arr.reduce((a,b)=>a+b,0)/arr.length).toFixed(1):null;
+  const max = arr=>arr.length?Math.max(...arr):null;
+
+  const C = window.COROS;
+  const nativeLatest = C?.load ? C.load[Object.keys(C.load).sort().pop()] : null;
+  const latestPmc = nativeLatest ? {ctl:nativeLatest.ctl, atl:nativeLatest.atl, tsb:nativeLatest.ctl-nativeLatest.atl} : pmcPts[pmcPts.length-1];
+  const sleepScores = corosPts.map(d=>d.sleepScore).filter(v=>v!=null);
+  const stresses    = corosPts.map(d=>d.stress).filter(v=>v!=null);
+  const tssList     = pmcPts.map(d=>d.tss).filter(v=>v>0);
+
+  const stats = [
+    {l:'CTL hiện tại',   v:latestPmc?.ctl?.toFixed(0)||'—', s:'42d avg TSS'},
+    {l:'ATL hiện tại',   v:latestPmc?.atl?.toFixed(0)||'—', s:'7d avg TSS'},
+    {l:'TSB (Form)',      v:latestPmc?(latestPmc.tsb>=0?'+':'')+latestPmc.tsb.toFixed(0):'—', s:'CTL − ATL'},
+    {l:'TSS TB/ngày',    v:avg(tssList)||'—', s:`max: ${max(tssList)||'—'}`},
+    {l:'Sleep score TB', v:avg(sleepScores)||'—', s:`${sleepScores.length} đêm có data`},
+    {l:'Stress TB',      v:avg(stresses)||'—',    s:'thang 0–100'},
+  ];
+  el.innerHTML = stats.map(s=>`<div class="stat"><div class="stat-label">${s.l}</div><div class="stat-val">${s.v}</div><div class="stat-sub">${s.s}</div></div>`).join('');
+}
+
+// ═══════════════════════════════════════════
+// SECONDARY CHARTS
+// ═══════════════════════════════════════════
+function buildSecondaryCharts(){
+  const {from,to} = getDateRange();
+  const dates = dateRange(from, to);
+  const cPts = dates.map(d=>corosDaily[d]?{date:d,...corosDaily[d]}:null).filter(Boolean);
+
+  // Sleep dist
+  const buckets={'<60':0,'60–70':0,'70–80':0,'80–90':0,'90–100':0};
+  cPts.forEach(d=>{
+    const s=d.sleepScore;
+    if(s==null) return;
+    if(s<60) buckets['<60']++;
+    else if(s<70) buckets['60–70']++;
+    else if(s<80) buckets['70–80']++;
+    else if(s<90) buckets['80–90']++;
+    else buckets['90–100']++;
+  });
+  if(charts.sleepDist) charts.sleepDist.destroy();
+  charts.sleepDist = new Chart(document.getElementById('sleep-dist'),{
+    type:'doughnut',
+    data:{labels:Object.keys(buckets),datasets:[{data:Object.values(buckets),
+      backgroundColor:['#EF5350','#FFA726','#FFB300','#66BB6A','#4FC3F7'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{color:'#6B7FA3',font:{size:10},boxWidth:10}}}}
+  });
+
+  // Stress vs exMin scatter
+  const sData = cPts.filter(d=>d.stress&&d.exMin).map(d=>({x:d.exMin,y:d.stress}));
+  if(charts.stressEx) charts.stressEx.destroy();
+  charts.stressEx = new Chart(document.getElementById('stress-ex'),{
+    type:'scatter',
+    data:{datasets:[{label:'Stress vs Exercise',data:sData,backgroundColor:'#FFA72680',pointRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{title:{display:true,text:'Exercise (min)',color:'#6B7FA3',font:{size:9}},ticks:{color:'#6B7FA3',font:{size:10}},grid:{color:'#1A2238'}},
+              y:{title:{display:true,text:'Stress',color:'#6B7FA3',font:{size:9}},ticks:{color:'#6B7FA3',font:{size:10}},grid:{color:'#1A2238'}}}}
+  });
+
+  // Weekly TSS
+  const weekMap = {};
+  pmcSeries.filter(p=>p.date>=from&&p.date<=to&&p.tss>0).forEach(p=>{
+    const d=new Date(p.date+'T12:00:00');
+    const mon=new Date(d); mon.setDate(d.getDate()-((d.getDay()+6)%7));
+    const wk=mon.toISOString().slice(0,10);
+    weekMap[wk]=(weekMap[wk]||0)+p.tss;
+  });
+  const wkLabels=Object.keys(weekMap).sort().map(d=>d.slice(5).replace('-','/'));
+  const wkVals=Object.keys(weekMap).sort().map(k=>weekMap[k]);
+  if(charts.weekTss) charts.weekTss.destroy();
+  charts.weekTss = new Chart(document.getElementById('weekly-tss'),{
+    type:'bar',
+    data:{labels:wkLabels,datasets:[{data:wkVals,backgroundColor:'#FFB30099',borderRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:'#6B7FA3',font:{size:9}},grid:{color:'#1A2238'}},y:{ticks:{color:'#6B7FA3',font:{size:10}},grid:{color:'#1A2238'}}}}
+  });
+
+  // Sleep stages
+  const sleepLabels = cPts.filter(d=>d.sleepScore).slice(-20).map(d=>d.date.slice(5).replace('-','/'));
+  const deepVals    = cPts.filter(d=>d.sleepScore).slice(-20).map(d=>d.deepMin||0);
+  const remVals     = cPts.filter(d=>d.sleepScore).slice(-20).map(d=>d.remMin||0);
+  const lightVals   = cPts.filter(d=>d.sleepScore).slice(-20).map(d=>Math.max(0,(d.sleepMin||0)-((d.deepMin||0)+(d.remMin||0))));
+  if(charts.sleepStg) charts.sleepStg.destroy();
+  charts.sleepStg = new Chart(document.getElementById('sleep-stages'),{
+    type:'bar',
+    data:{labels:sleepLabels,datasets:[
+      {label:'Deep',data:deepVals,backgroundColor:'#9575CD99',borderRadius:2},
+      {label:'REM', data:remVals, backgroundColor:'#4DD0E199',borderRadius:2},
+      {label:'Light',data:lightVals,backgroundColor:'#37474F99',borderRadius:2},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'top',labels:{color:'#6B7FA3',font:{size:9},boxWidth:10}}},
+      scales:{x:{stacked:true,ticks:{color:'#6B7FA3',font:{size:8}},grid:{color:'#1A2238'}},
+              y:{stacked:true,ticks:{color:'#6B7FA3',font:{size:10},callback:v=>v+'m'},grid:{color:'#1A2238'}}}}
+  });
+
+  // Steps
+  const stepsPts = cPts.slice(-30);
+  if(charts.steps) charts.steps.destroy();
+  charts.steps = new Chart(document.getElementById('steps-chart'),{
+    type:'bar',
+    data:{labels:stepsPts.map(d=>d.date.slice(5).replace('-','/')),
+          datasets:[{data:stepsPts.map(d=>d.steps||0),backgroundColor:'#26C6DA66',borderRadius:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{ticks:{color:'#6B7FA3',font:{size:8},maxTicksLimit:10},grid:{color:'#1A2238'}},
+              y:{ticks:{color:'#6B7FA3',font:{size:10},callback:v=>v>=1000?Math.round(v/1000)+'k':v},grid:{color:'#1A2238'}}}}
+  });
+}
+
+// ═══════════════════════════════════════════
+// LOAD STRAVA FROM LOCALSTORAGE & BUILD
+// ═══════════════════════════════════════════
+function buildAll(){
+  buildMainChart();
+  buildSecondaryCharts();
+}
+
+async function init(){
+  // PRIMARY: Build from Coros MCP data (no network required)
+  pmcSeries = buildPMC([]);
+  buildAll();
+
+  // SECONDARY: Optionally enrich with Strava (non-blocking)
+  try{
+    const tok = localStorage.getItem('vmm_token');
+    if(tok){
+      const after = Math.floor((Date.now()-180*86400000)/1000);
+      const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?per_page=100&after=${after}`,
+        {headers:{Authorization:`Bearer ${tok}`}});
+      const acts = await r.json();
+      if(Array.isArray(acts)) stravaActivities = acts;
+      // don't rebuild PMC from Strava — Coros is the source of truth
+    }
+  }catch(e){ /* Strava optional */ }
+}
+
+document.getElementById('date-from').addEventListener('change', applyRange);
+document.getElementById('date-to').addEventListener('change', applyRange);
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+.DS_Store
+Thumbs.db
+*.log
+
+# Dữ liệu Coros thật chứa thông tin sức khỏe cá nhân — KHÔNG commit khi repo public.
+# File mẫu coros_data.sample.js vẫn được commit để repo chạy được ngay.
+coros_data.js

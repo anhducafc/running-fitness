@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Running Fitness</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="coros_data.js"></script>
+<script>
+if(!window.COROS){
+  window.COROS = { meta:{vo2max:53,runningLevel:85,thresholdPace:'4:30',hrvBaseline:59,restingHR:49,
+    recovery:{pct:0,level:'-'}}, load:{}, hrv:{}, activities:[], daily:{}, plannedSessions:[] };
+}
+</script>
+<style>
+:root{
+  --bg:#0D1117;--surface:#161B22;--surface2:#1C2330;--border:#30363D;
+  --text:#E6EDF3;--muted:#8B949E;
+  --green:#3FB950;--green-dim:#162A1E;
+  --amber:#D29922;--amber-dim:#2D2208;
+  --red:#F85149;--red-dim:#3A1012;
+  --blue:#58A6FF;--blue-dim:#0D2040;
+  --purple:#BD93F9;--purple-dim:#2A1F45;
+  --pink:#F778BA;--pink-dim:#3A1830;
+  --r:8px;--font:'Inter',-apple-system,sans-serif;--mono:'SF Mono','Fira Code',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.5}
+a{color:var(--blue)}
+.shell{max-width:1280px;margin:0 auto;padding:0 20px 40px}
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:18px 0 20px;border-bottom:1px solid var(--border);margin-bottom:20px;gap:12px;flex-wrap:wrap}
+.hdr h1{font-size:17px;font-weight:600;letter-spacing:-.3px;display:flex;align-items:center;gap:6px}
+.hdr .sub{font-size:11px;color:var(--muted);margin-top:2px}
+.countdown{display:flex;align-items:center;gap:10px;background:var(--green-dim);border:1px solid var(--green);border-radius:var(--r);padding:10px 16px}
+.countdown .n{font-size:26px;font-weight:700;color:var(--green);font-family:var(--mono);line-height:1}
+.countdown .l{font-size:10px;color:var(--muted)}
+.divider{width:1px;height:34px;background:var(--border)}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+.g21{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:16px}
+@media(max-width:1100px){.g4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.g4,.g3,.g2,.g21{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px}
+.card-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mv{font-size:28px;font-weight:700;font-family:var(--mono);color:var(--text)}
+.mv.green{color:var(--green)}.mv.amber{color:var(--amber)}.mv.red{color:var(--red)}.mv.blue{color:var(--blue)}.mv.purple{color:var(--purple)}
+.ms{font-size:11px;color:var(--muted);margin-top:3px}
+.badge{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;border:1px solid}
+.bg-green{background:var(--green-dim);color:var(--green);border-color:var(--green)}
+.bg-amber{background:var(--amber-dim);color:var(--amber);border-color:var(--amber)}
+.bg-red{background:var(--red-dim);color:var(--red);border-color:var(--red)}
+.bg-blue{background:var(--blue-dim);color:var(--blue);border-color:var(--blue)}
+.bg-purple{background:var(--purple-dim);color:var(--purple);border-color:var(--purple)}
+.bg-pink{background:var(--pink-dim);color:var(--pink);border-color:var(--pink)}
+.sec{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin:24px 0 12px;display:flex;align-items:center;gap:10px}
+.sec::after{content:'';flex:1;height:1px;background:var(--border)}
+.tabs{display:flex;gap:2px;margin-bottom:16px;background:var(--surface2);border-radius:var(--r);padding:3px;width:fit-content;flex-wrap:wrap}
+.tab{padding:6px 14px;font-size:12px;font-weight:500;border-radius:6px;cursor:pointer;color:var(--muted);border:none;background:none;transition:all .15s}
+.tab.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.chart-wrap{position:relative}
+.chart-wrap.main{height:340px}
+.chart-wrap.sm{height:180px}
+.act-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border)}
+.act-row:last-child{border-bottom:none}
+.act-ico{font-size:16px;width:26px;text-align:center;flex-shrink:0}
+.act-info{flex:1;min-width:0}
+.act-name{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.act-meta{font-size:11px;color:var(--muted)}
+.act-right{text-align:right;flex-shrink:0}
+.act-km{font-size:12px;font-weight:600;font-family:var(--mono)}
+.act-tss{font-size:11px;color:var(--amber)}
+.src-tag{font-size:9px;font-weight:700;padding:1px 5px;border-radius:8px;margin-left:4px}
+.src-coros{background:#0D2040;color:#58A6FF}
+.src-strava{background:#3A1608;color:#FC4C02}
+.src-both{background:#162A1E;color:#3FB950}
+.plan-row{display:grid;grid-template-columns:56px 1fr 60px;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;align-items:start}
+.plan-row:last-child{border-bottom:none}
+.plan-row.today{background:var(--green-dim);margin:0 -16px;padding:6px 16px;border-radius:4px;border-color:transparent}
+.plan-row.past{opacity:.4}
+.plan-day{font-weight:600;color:var(--muted);font-size:11px}
+.plan-km{font-family:var(--mono);text-align:right;color:var(--green);font-size:11px}
+.pb-wrap{margin:8px 0 3px}
+.pb-label{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:4px}
+.pb{height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.pb-fill{height:100%;border-radius:3px;transition:width .5s ease}
+input,select,textarea{background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:7px 10px;font-size:12px;font-family:var(--font);width:100%;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--blue)}
+label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;font-size:12px;font-weight:600;border-radius:6px;border:none;cursor:pointer;transition:opacity .15s;text-decoration:none}
+.btn:hover{opacity:.85}
+.btn-green{background:var(--green);color:#000}
+.btn-orange{background:#FC4C02;color:#fff}
+.btn-blue{background:var(--blue);color:#000}
+.btn-ghost{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-sm{padding:5px 10px;font-size:11px}
+.race-target{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:10px;position:relative}
+.race-target.featured{border-color:var(--green)}
+.race-target .rt-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.race-target .rt-name{font-size:13px;font-weight:600}
+.race-target .rt-del{position:absolute;top:10px;right:10px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 6px}
+.race-target .rt-del:hover{color:var(--red)}
+.slot-badge{font-size:11px;font-weight:800;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.slot-A{background:var(--green);color:#000}
+.slot-B{background:var(--blue);color:#000}
+.slot-C{background:var(--purple);color:#000}
+.fit-bar{display:flex;align-items:center;gap:8px;margin:6px 0}
+.fit-label{font-size:11px;color:var(--muted);min-width:90px}
+.fit-track{flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden}
+.fit-fill{height:100%;border-radius:3px}
+.fit-val{font-size:11px;font-family:var(--mono);min-width:40px;text-align:right}
+.auth-bar{background:var(--blue-dim);border:1px solid var(--blue);border-radius:var(--r);padding:14px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.auth-bar p{flex:1;font-size:12px;color:var(--muted);min-width:180px}
+.updated{font-size:10px;color:var(--muted);margin-top:6px}
+.shimmer{background:linear-gradient(90deg,var(--surface) 25%,var(--surface2) 50%,var(--surface) 75%);background-size:200% 100%;animation:shim 1.4s infinite;border-radius:4px;height:18px;margin:5px 0}
+@keyframes shim{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.src-radio{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.src-opt{flex:1;min-width:120px;border:2px solid var(--border);border-radius:var(--r);padding:10px 12px;cursor:pointer;transition:all .15s;text-align:center}
+.src-opt.active{border-color:var(--green);background:var(--green-dim)}
+.src-opt .so-icon{font-size:20px;margin-bottom:4px}
+.src-opt .so-label{font-size:12px;font-weight:600}
+.src-opt .so-sub{font-size:10px;color:var(--muted);margin-top:2px}
+.score-ring{position:relative;width:110px;height:110px;flex-shrink:0}
+.score-ring svg{transform:rotate(-90deg)}
+.score-ring .ring-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.score-ring .ring-val{font-size:30px;font-weight:800;font-family:var(--mono)}
+.score-ring .ring-lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="hdr">
+    <div>
+      <h1 id="dash-title">🏃 Running Fitness</h1>
+      <div class="sub" id="header-sub">-</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <div id="strava-conn-status"></div>
+      <div class="countdown">
+        <div><div class="n" id="cd-days">-</div><div class="l">ngày</div></div>
+        <div class="divider"></div>
+        <div><div class="n" id="cd-weeks" style="font-size:18px">-</div><div class="l">tuần</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="auth-bar" id="auth-bar" style="display:none">
+    <span style="font-size:20px">🔗</span>
+    <p>Kết nối <strong>Strava</strong> để dùng làm nguồn dữ liệu.</p>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-orange" onclick="stravaConnect()">⚡ Kết nối Strava</button>
+      <button class="btn btn-ghost btn-sm" onclick="showTab('settings')">⚙️ Cài đặt</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('overview')">📊 Tổng quan</button>
+    <button class="tab" onclick="showTab('pmc')">📈 PMC Chart</button>
+    <button class="tab" onclick="showTab('race')">🎯 Race Targets</button>
+    <button class="tab" onclick="showTab('plan')">📋 Kế hoạch</button>
+    <button class="tab" onclick="showTab('settings')">⚙️ Cài đặt</button>
+    <a href="analytics.html" style="display:inline-flex;align-items:center;gap:5px;padding:6px 14px;font-size:12px;font-weight:500;border-radius:6px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);text-decoration:none;margin-left:4px" target="_blank">📊 Analytics ↗</a>
+  </div>
+
+  <div id="tab-overview">
+    <div class="g21">
+      <div class="card">
+        <div class="card-title">🏆 Running Fitness Score</div>
+        <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+          <div class="score-ring">
+            <svg width="110" height="110">
+              <circle cx="55" cy="55" r="48" fill="none" stroke="var(--border)" stroke-width="9"></circle>
+              <circle id="fs-ring" cx="55" cy="55" r="48" fill="none" stroke="var(--green)" stroke-width="9" stroke-dasharray="301.6" stroke-dashoffset="301.6" stroke-linecap="round"></circle>
+            </svg>
+            <div class="ring-num">
+              <div class="ring-val" id="fs-total">-</div>
+              <div class="ring-lbl">/ 100</div>
+            </div>
+          </div>
+          <div style="flex:1;min-width:220px">
+            <div id="fs-verdict" style="font-size:13px;font-weight:600;margin-bottom:8px">-</div>
+            <div class="fit-bar"><div class="fit-label">Nền aerobic</div><div class="fit-track"><div class="fit-fill" id="fs-bar-aero" style="background:var(--blue);width:0%"></div></div><div class="fit-val" id="fs-val-aero">0/40</div></div>
+            <div class="fit-bar"><div class="fit-label">Xu hướng</div><div class="fit-track"><div class="fit-fill" id="fs-bar-trend" style="background:var(--purple);width:0%"></div></div><div class="fit-val" id="fs-val-trend">0/20</div></div>
+            <div class="fit-bar"><div class="fit-label">Tính đều đặn</div><div class="fit-track"><div class="fit-fill" id="fs-bar-cons" style="background:var(--amber);width:0%"></div></div><div class="fit-val" id="fs-val-cons">0/20</div></div>
+            <div class="fit-bar"><div class="fit-label">Hồi phục</div><div class="fit-track"><div class="fit-fill" id="fs-bar-rec" style="background:var(--green);width:0%"></div></div><div class="fit-val" id="fs-val-rec">0/20</div></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card">
+          <div class="card-title">CTL · ATL · TSB</div>
+          <div style="display:flex;gap:14px">
+            <div><div class="mv blue" id="m-ctl" style="font-size:22px">-</div><div class="ms">CTL</div></div>
+            <div><div class="mv red" id="m-atl" style="font-size:22px">-</div><div class="ms">ATL</div></div>
+            <div><div class="mv" id="m-tsb" style="font-size:22px;color:var(--green)">-</div><div class="ms" id="m-tsb-label">TSB</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Phục hồi · VO2max</div>
+          <div style="display:flex;gap:16px;align-items:flex-end">
+            <div><div class="mv green" id="ov-recovery" style="font-size:20px">-</div><div class="ms">Recovery</div></div>
+            <div><div class="mv" id="ov-vo2" style="font-size:20px">-</div><div class="ms">VO2max</div></div>
+            <div><div class="mv" id="ov-thresh" style="font-size:20px">-</div><div class="ms">Threshold</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="g21">
+      <div class="card">
+        <div class="card-title">📈 Performance Management Chart — 60 ngày</div>
+        <div class="chart-wrap"><canvas id="pmc-mini"></canvas></div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted)">
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--blue)"></span> CTL</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red)"></span> ATL</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--green)"></span> TSB</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--amber)"></span> TL/ngày</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="card">
+          <div class="card-title">Tuần này</div>
+          <div class="mv green" id="ov-week-km">-</div>
+          <div class="ms" id="ov-week-sub">km</div>
+          <div class="pb-wrap">
+            <div class="pb-label"><span>Kế hoạch</span><span id="ov-week-plan-km">-</span></div>
+            <div class="pb"><div class="pb-fill" id="ov-week-bar" style="background:var(--green);width:0%"></div></div>
+          </div>
+        </div>
+        <div class="card" id="featured-race-card">
+          <div class="card-title">🎯 Race A</div>
+          <div id="featured-race-content" style="font-size:12px;color:var(--muted)">Chưa đặt mục tiêu Race A</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="g2">
+      <div class="card">
+        <div class="card-title">🏃 Hoạt động gần đây <span id="live-badge"></span></div>
+        <div id="recent-list"><div class="shimmer"></div><div class="shimmer"></div><div class="shimmer"></div></div>
+        <div class="updated" id="last-updated"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">📅 Lịch tập tuần này</div>
+        <div id="week-plan-mini"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-pmc" style="display:none">
+    <div class="card">
+      <div class="card-title">📈 Performance Management Chart
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="btn btn-ghost btn-sm" onclick="setPmcRange(60)">60d</button>
+          <button class="btn btn-ghost btn-sm" onclick="setPmcRange(90)">90d</button>
+          <button class="btn btn-ghost btn-sm" onclick="setPmcRange(180)">180d</button>
+        </div>
+      </div>
+      <div class="chart-wrap main"><canvas id="pmc-full"></canvas></div>
+    </div>
+    <div class="g3" style="margin-top:16px">
+      <div class="card">
+        <div class="card-title">CTL hiện tại</div>
+        <div class="mv blue" id="p-ctl">-</div>
+        <div class="ms">Fitness. Tốt cho ultra: ≥ 70</div>
+        <div class="pb-wrap">
+          <div class="pb-label"><span>Tiến độ đến CTL mục tiêu</span><span id="p-ctl-pct">-</span></div>
+          <div class="pb"><div class="pb-fill" id="p-ctl-bar" style="background:var(--blue);width:0%"></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">ATL hiện tại</div>
+        <div class="mv red" id="p-atl">-</div>
+        <div class="ms">An toàn &lt;120, nguy hiểm &gt;150</div>
+        <div id="p-atl-status" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">TSB (Form)</div>
+        <div class="mv" id="p-tsb">-</div>
+        <div class="ms" id="p-tsb-desc">-</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-race" style="display:none">
+    <div class="g2">
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-title">➕ Thêm / Sửa mục tiêu race</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div>
+              <label>Vị trí ưu tiên</label>
+              <select id="rt-slot">
+                <option value="A">A — Race chính (hiện ở Tổng quan)</option>
+                <option value="B">B — Race phụ</option>
+                <option value="C">C — Race dự phòng</option>
+              </select>
+            </div>
+            <div>
+              <label>Loại</label>
+              <select id="rt-type">
+                <option value="trail_100k">Trail 100km (D+5500m)</option>
+                <option value="trail_50k">Trail 50km (D+2500m)</option>
+                <option value="trail_30k">Trail 30km (D+1500m)</option>
+                <option value="marathon">Marathon (Road)</option>
+                <option value="half">Half Marathon</option>
+                <option value="10k">10 km</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+            <div style="grid-column:1/-1">
+              <label>Tên giải</label>
+              <input id="rt-name" placeholder="VD: VMM 100km 2026">
+            </div>
+            <div>
+              <label>Ngày race</label>
+              <input type="date" id="rt-date" value="2026-09-19">
+            </div>
+            <div>
+              <label>Cutoff (phút)</label>
+              <input type="number" id="rt-cutoff" placeholder="1680" value="1680">
+            </div>
+            <div>
+              <label>Mục tiêu — Nhanh nhất (HH:MM)</label>
+              <input type="text" id="rt-time-best" placeholder="22:00">
+            </div>
+            <div>
+              <label>Mục tiêu — An toàn (HH:MM)</label>
+              <input type="text" id="rt-time-worst" placeholder="26:00">
+            </div>
+            <div>
+              <label>CTL mục tiêu khi vào race</label>
+              <input type="number" id="rt-ctl-target" placeholder="80" value="80">
+            </div>
+            <div>
+              <label>TSB mục tiêu ngày race</label>
+              <input type="number" id="rt-tsb-target" placeholder="10" value="10">
+            </div>
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn btn-green" onclick="addRaceTarget()">Lưu mục tiêu</button>
+          </div>
+        </div>
+        <div id="race-targets-list"></div>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-title">🤖 Dự báo khả năng hoàn thành</div>
+          <div id="race-prediction-panel">
+            <p style="font-size:12px;color:var(--muted)">Thêm race target để xem dự báo.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-plan" style="display:none">
+    <div class="g2">
+      <div class="card">
+        <div class="card-title">📋 Lịch tập chi tiết — Tuần hiện tại</div>
+        <div id="plan-week-detail"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">🗺️ Tiến độ 13 tuần</div>
+        <div id="plan-13week"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📊 Khối lượng theo tuần — Kế hoạch vs Thực tế</div>
+      <div class="chart-wrap"><canvas id="plan-volume-chart"></canvas></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">✏️ Chỉnh sửa giáo án
+        <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-green btn-sm" onclick="addPlanWeek()">+ Thêm tuần</button>
+          <button class="btn btn-ghost btn-sm" onclick="exportPlanJSON()">⬇ Export JSON</button>
+          <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0">⬆ Import JSON
+            <input type="file" accept=".json" style="display:none" onchange="importPlanJSON(event)">
+          </label>
+          <button class="btn btn-ghost btn-sm" onclick="resetPlanToDefault()">↺ Mặc định</button>
+        </div>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-bottom:12px">Sửa trực tiếp tên buổi tập, km, ngày bắt đầu tuần, phase. Thay đổi tự lưu và cập nhật PMC/Fitness Score ngay.</p>
+      <div id="plan-editor"></div>
+    </div>
+  </div>
+
+  <div id="tab-settings" style="display:none">
+    <div class="g2">
+      <div class="card">
+        <div class="card-title">🎨 Tên Dashboard</div>
+        <div style="display:flex;gap:8px">
+          <input id="cfg-dash-name" placeholder="Running Fitness">
+          <button class="btn btn-green btn-sm" onclick="saveDashName()">Lưu</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">🔀 Nguồn dữ liệu</div>
+        <div class="src-radio">
+          <div class="src-opt" data-src="coros" onclick="setDataSource('coros')">
+            <div class="so-icon">⌚</div><div class="so-label">Chỉ Coros</div>
+            <div class="so-sub">MCP data, không cần mạng</div>
+          </div>
+          <div class="src-opt" data-src="strava" onclick="setDataSource('strava')">
+            <div class="so-icon">🟠</div><div class="so-label">Chỉ Strava</div>
+            <div class="so-sub">Cần kết nối OAuth</div>
+          </div>
+          <div class="src-opt" data-src="both" onclick="setDataSource('both')">
+            <div class="so-icon">🔗</div><div class="so-label">Cả hai</div>
+            <div class="so-sub">Ưu tiên đầy đủ dữ liệu</div>
+          </div>
+        </div>
+        <div id="src-status" style="font-size:11px;color:var(--muted)"></div>
+      </div>
+    </div>
+    <div class="g2">
+      <div class="card">
+        <div class="card-title">🔗 Strava API</div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:12px">
+          1. Vào <a href="https://www.strava.com/settings/api" target="_blank">strava.com/settings/api</a><br>
+          2. Callback Domain: <code style="background:var(--surface2);padding:1px 5px;border-radius:3px">127.0.0.1</code><br>
+          3. Chạy: <code style="background:var(--surface2);padding:1px 5px;border-radius:3px">python -m http.server 8080</code>
+        </p>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div><label>Client ID</label><input id="cfg-id" placeholder="Client ID"></div>
+          <div><label>Client Secret</label><input type="password" id="cfg-secret" placeholder="Client secret"></div>
+          <div style="display:flex;gap:8px;margin-top:4px">
+            <button class="btn btn-green btn-sm" onclick="saveConfig()">💾 Lưu</button>
+            <button class="btn btn-orange btn-sm" onclick="stravaConnect()">⚡ Kết nối</button>
+            <button class="btn btn-ghost btn-sm" onclick="testStrava()">🔍 Test</button>
+          </div>
+          <div id="cfg-status" style="font-size:11px;color:var(--muted)"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">🗑️ Dữ liệu</div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:10px">Coros: nhắn Claude <em>"Export Coros JS cho dashboard"</em> để cập nhật file <code>coros_data.js</code>.</p>
+        <button class="btn btn-ghost btn-sm" onclick="clearData()">🗑️ Xoá toàn bộ cache</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script>
+// ═══════════════════════════════════════════════════════════════
+// CONSTANTS & STATE
+// ═══════════════════════════════════════════════════════════════
+const DEFAULT_RACE_DATE = new Date('2026-09-19T05:00:00+07:00');
+let RACE_DATE = new Date(DEFAULT_RACE_DATE);
+const TODAY = new Date();
+
+const LS = {
+  get:(k)=>{ try{ return JSON.parse(localStorage.getItem('vmm_'+k)); }catch(e){ return null; } },
+  set:(k,v)=>localStorage.setItem('vmm_'+k, JSON.stringify(v)),
+  del:(k)=>localStorage.removeItem('vmm_'+k)
+};
+
+const DEFAULT_PLAN_WEEKS = [
+  {w:1,phase:'base', start:'2026-06-30',km:70, tss_avg:65,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy+Cầu thang',km:10},{d:2,l:'8x1km @4:15',km:14},{d:3,l:'Medium long',km:16},{d:4,l:'Easy run',km:10},{d:5,l:'Trail Vũng Tàu',km:22},{d:6,l:'Recovery B2B',km:8}]},
+  {w:2,phase:'base', start:'2026-07-07',km:80, tss_avg:75,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy+Cầu thang',km:10},{d:2,l:'8x1km @4:15',km:14},{d:3,l:'Medium long',km:16},{d:4,l:'Easy run',km:10},{d:5,l:'Trail 5h',km:24},{d:6,l:'B2B Recovery',km:16}]},
+  {w:3,phase:'base', start:'2026-07-14',km:75, tss_avg:65,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy run',km:10},{d:2,l:'Tempo nhẹ 10km',km:10},{d:3,l:'Easy run',km:10},{d:4,l:'Easy+strides',km:10},{d:5,l:'Long run 3h',km:26},{d:6,l:'Nghỉ/Yoga',km:0}]},
+  {w:4,phase:'build',start:'2026-07-21',km:90, tss_avg:85,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy+Cầu thang',km:10},{d:2,l:'10x1km @4:10',km:15},{d:3,l:'Medium long 18km',km:18},{d:4,l:'Easy run',km:10},{d:5,l:'Trail 5.5h',km:26},{d:6,l:'B2B Recovery',km:16}]},
+  {w:5,phase:'build',start:'2026-07-28',km:85, tss_avg:78,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy run',km:10},{d:2,l:'Tempo 12km',km:12},{d:3,l:'Easy run',km:10},{d:4,l:'Easy+cầu thang',km:10},{d:5,l:'Long run 3.5h',km:30},{d:6,l:'Recovery easy',km:8}]},
+  {w:6,phase:'build',start:'2026-08-04',km:100,tss_avg:95,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy+cầu thang',km:10},{d:2,l:'10x1km @4:05',km:15},{d:3,l:'Medium long 20km',km:20},{d:4,l:'Easy run',km:10},{d:5,l:'Trail 6h Đà Lạt',km:30},{d:6,l:'B2B 18km',km:18}]},
+  {w:7,phase:'peak', start:'2026-08-11',km:95, tss_avg:90,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy run',km:10},{d:2,l:'12x1km @4:05',km:17},{d:3,l:'Long run 3.5h',km:30},{d:4,l:'Easy run',km:10},{d:5,l:'Tempo 14km',km:14},{d:6,l:'Chạy đêm 3h',km:24}]},
+  {w:8,phase:'peak', start:'2026-08-18',km:110,tss_avg:108,
+   sessions:[{d:0,l:'Easy+strides',km:10},{d:1,l:'Nghỉ/Yoga',km:0},{d:2,l:'12x1km @4:00',km:17},{d:3,l:'Long run 4h',km:34},{d:4,l:'Easy run',km:10},{d:5,l:'Trail 7-8h D+2000m',km:36},{d:6,l:'B2B 20km PEAK',km:20}]},
+  {w:9,phase:'taper',start:'2026-08-25',km:80, tss_avg:70,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy run',km:10},{d:2,l:'Tempo 10km',km:10},{d:3,l:'Easy run',km:10},{d:4,l:'Easy+strides',km:10},{d:5,l:'Long run 3h',km:25},{d:6,l:'Recovery easy',km:8}]},
+  {w:10,phase:'taper',start:'2026-09-01',km:55, tss_avg:48,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy run',km:10},{d:2,l:'Tempo ngắn 6km',km:10},{d:3,l:'Easy run',km:8},{d:4,l:'Easy nhẹ',km:8},{d:5,l:'Long run 2h',km:17},{d:6,l:'Nghỉ',km:0}]},
+  {w:11,phase:'taper',start:'2026-09-08',km:30, tss_avg:22,
+   sessions:[{d:0,l:'Easy nhẹ',km:8},{d:1,l:'Shakeout 25p',km:5},{d:2,l:'Shakeout 20p',km:4},{d:3,l:'Nghỉ - Sapa',km:0},{d:4,l:'Nghỉ - check-in bib',km:0},{d:5,l:'Nghỉ - ngủ sớm',km:0},{d:6,l:'Nghỉ',km:0}]},
+  {w:12,phase:'race', start:'2026-09-15',km:10, tss_avg:5,
+   sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Shakeout 15p',km:3},{d:2,l:'Nghỉ',km:0},{d:3,l:'Nghỉ + ngủ 20:30',km:0},{d:4,l:'RACE DAY',km:101},{d:5,l:'Finish',km:0},{d:6,l:'-',km:0}]},
+];
+
+// PLAN_WEEKS is mutable: loaded from localStorage, falls back to default.
+function loadPlanWeeks(){
+  const saved = LS.get('plan_weeks');
+  if(saved && Array.isArray(saved) && saved.length) return saved;
+  return JSON.parse(JSON.stringify(DEFAULT_PLAN_WEEKS));
+}
+function savePlanWeeks(){ LS.set('plan_weeks', PLAN_WEEKS); }
+let PLAN_WEEKS = loadPlanWeeks();
+
+function refreshAfterPlanChange(){
+  savePlanWeeks();
+  syncRaceDate();
+  pmcData = buildPMCWithPlan();
+  renderPmcMini();
+  renderWeekPlanMini();
+  updateWeekKm();
+  renderFitnessScore();
+  renderPlanTab();
+}
+
+function resetPlanToDefault(){
+  if(!confirm('Khôi phục giáo án về bản mặc định 13 tuần? Thay đổi của bạn sẽ mất.')) return;
+  PLAN_WEEKS = JSON.parse(JSON.stringify(DEFAULT_PLAN_WEEKS));
+  refreshAfterPlanChange();
+}
+
+function addPlanWeek(){
+  const lastWeek = PLAN_WEEKS[PLAN_WEEKS.length-1];
+  const newStart = lastWeek ? shiftDate(lastWeek.start, 7) : '2026-06-30';
+  const newW = (lastWeek ? lastWeek.w : 0) + 1;
+  PLAN_WEEKS.push({
+    w:newW, phase:'base', start:newStart, km:50, tss_avg:50,
+    sessions:[{d:0,l:'Nghỉ',km:0},{d:1,l:'Easy run',km:10},{d:2,l:'Easy run',km:10},{d:3,l:'Easy run',km:10},{d:4,l:'Easy run',km:10},{d:5,l:'Long run',km:10},{d:6,l:'Nghỉ',km:0}]
+  });
+  refreshAfterPlanChange();
+}
+
+function delPlanWeek(idx){
+  if(!confirm('Xoá tuần này?')) return;
+  PLAN_WEEKS.splice(idx,1);
+  PLAN_WEEKS.forEach((wk,i)=>{ wk.w = i+1; });
+  refreshAfterPlanChange();
+}
+
+function updateWeekField(idx, field, value){
+  if(!PLAN_WEEKS[idx]) return;
+  if(field==='km' || field==='tss_avg') PLAN_WEEKS[idx][field] = parseInt(value)||0;
+  else PLAN_WEEKS[idx][field] = value;
+  refreshAfterPlanChange();
+}
+
+function updateSessionField(wIdx, sIdx, field, value){
+  if(!PLAN_WEEKS[wIdx] || !PLAN_WEEKS[wIdx].sessions[sIdx]) return;
+  if(field==='km') PLAN_WEEKS[wIdx].sessions[sIdx].km = parseInt(value)||0;
+  else PLAN_WEEKS[wIdx].sessions[sIdx].l = value;
+  savePlanWeeks();
+  // recompute totals silently, re-render pmc + week
+  pmcData = buildPMCWithPlan();
+  renderPmcMini();
+  renderWeekPlanMini();
+}
+
+function exportPlanJSON(){
+  const data = JSON.stringify(PLAN_WEEKS, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'training_plan.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importPlanJSON(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try{
+      const parsed = JSON.parse(e.target.result);
+      if(!Array.isArray(parsed) || !parsed.length) throw new Error('Không phải mảng tuần hợp lệ');
+      // basic validation
+      parsed.forEach((wk,i)=>{
+        if(typeof wk.start!=='string' || !Array.isArray(wk.sessions))
+          throw new Error('Tuần '+(i+1)+' thiếu start hoặc sessions');
+      });
+      PLAN_WEEKS = parsed;
+      PLAN_WEEKS.forEach((wk,i)=>{ if(wk.w==null) wk.w=i+1; });
+      refreshAfterPlanChange();
+      alert('Import giáo án thành công: '+parsed.length+' tuần');
+    }catch(err){
+      alert('Lỗi import JSON: '+err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+const PHASE_COLOR = {base:'#1A6CF5',build:'#3FB950',peak:'#D29922',taper:'#F85149',race:'#BD93F9'};
+
+const RACE_TYPES = {
+  trail_100k:{label:'Trail 100km',dist:100,dp:5500,minCTL:70,idealCTL:85,minTSB:-5,idealTSB:10},
+  trail_50k: {label:'Trail 50km', dist:50, dp:2500,minCTL:55,idealCTL:70,minTSB:0, idealTSB:12},
+  trail_30k: {label:'Trail 30km', dist:30, dp:1500,minCTL:45,idealCTL:60,minTSB:0, idealTSB:12},
+  marathon:  {label:'Marathon',   dist:42.195,dp:0,minCTL:55,idealCTL:70,minTSB:5, idealTSB:15},
+  half:      {label:'Half Marathon',dist:21.1,dp:0,minCTL:40,idealCTL:55,minTSB:5, idealTSB:15},
+  '10k':     {label:'10 km',      dist:10, dp:0,   minCTL:30,idealCTL:45,minTSB:5, idealTSB:15},
+  custom:    {label:'Custom',     dist:0,  dp:0,   minCTL:50,idealCTL:70,minTSB:5, idealTSB:12},
+};
+
+let allActivities = [];
+let pmcData = [];
+let charts = {};
+let pmcRange = 90;
+
+// ═══════════════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════════════
+function shiftDate(dateStr, days){
+  const d = new Date(dateStr+'T12:00:00');
+  d.setDate(d.getDate()+days);
+  return d.toISOString().slice(0,10);
+}
+function parseTSS(desc){
+  if(!desc) return null;
+  const m = desc.match(/(\d+)\s*Training Load/i);
+  return m ? parseInt(m[1]) : null;
+}
+function fmtPaceFromSpeed(mps){
+  if(!mps || mps<0.1) return '-';
+  const sec = Math.round(1000/mps);
+  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════════════════
+function showTab(id){
+  ['overview','pmc','race','plan','settings'].forEach(t=>{
+    document.getElementById('tab-'+t).style.display = (t===id) ? '' : 'none';
+  });
+  document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
+  const idx = ['overview','pmc','race','plan','settings'].indexOf(id);
+  const tabEls = document.querySelectorAll('.tab');
+  if(tabEls[idx]) tabEls[idx].classList.add('active');
+  if(id==='pmc') renderPmcFull();
+  if(id==='race') renderRaceTab();
+  if(id==='plan') renderPlanTab();
+  if(id==='settings') renderSettingsTab();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DASHBOARD NAME
+// ═══════════════════════════════════════════════════════════════
+function applyDashName(){
+  const name = LS.get('dash_name') || 'Running Fitness';
+  document.getElementById('dash-title').innerHTML = '🏃 ' + name;
+  document.title = name;
+  const el = document.getElementById('cfg-dash-name');
+  if(el) el.value = name;
+}
+function saveDashName(){
+  const v = document.getElementById('cfg-dash-name').value.trim() || 'Running Fitness';
+  LS.set('dash_name', v);
+  applyDashName();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DATA SOURCE
+// ═══════════════════════════════════════════════════════════════
+function getDataSource(){ return LS.get('data_source') || 'both'; }
+function setDataSource(src){ LS.set('data_source', src); renderSourceUI(); loadAllData(); }
+function renderSourceUI(){
+  const src = getDataSource();
+  document.querySelectorAll('.src-opt').forEach(el=>{
+    el.classList.toggle('active', el.dataset.src===src);
+  });
+  const statusEl = document.getElementById('src-status');
+  if(!statusEl) return;
+  const C = window.COROS||{};
+  const hasCoros = C.activities && C.activities.length>0;
+  const hasStrava = !!LS.get('token');
+  let msg = '';
+  if(src==='coros')  msg = hasCoros ? ('OK Coros data sẵn sàng ('+C.activities.length+' hoạt động)') : 'Chưa có coros_data.js';
+  if(src==='strava') msg = hasStrava ? 'OK Đã kết nối Strava' : 'Chưa kết nối Strava - vào Kết nối bên dưới';
+  if(src==='both')   msg = (hasCoros?'OK Coros':'Coros trống') + ' | ' + (hasStrava?'OK Strava':'Strava chưa kết nối');
+  statusEl.textContent = msg;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// UNIFIED LOAD MAP + ACTIVITIES
+// ═══════════════════════════════════════════════════════════════
+function buildUnifiedLoadMap(){
+  const src = getDataSource();
+  const C = window.COROS || {};
+  const map = {};
+  if(src!=='strava'){
+    (C.activities||[]).forEach(a=>{
+      if(!a.tl) return;
+      if(!map[a.date]) map[a.date] = {tl:0, source:'coros'};
+      map[a.date].tl += a.tl;
+    });
+  }
+  if(src!=='coros'){
+    stravaRunsOnly().forEach(a=>{
+      const tss = parseTSS(a.description);
+      if(!tss) return;
+      const d = stravaLocalDate(a);
+      if(!d) return;
+      if(map[d]){ if(src==='both') map[d].source = 'both'; }
+      else { map[d] = {tl:tss, source:'strava'}; }
+    });
+  }
+  return map;
+}
+
+// Strava REST returns flat fields (distance, average_speed, start_date_local).
+// Use start_date_local (already in athlete's local tz) and take first 10 chars.
+function stravaLocalDate(a){
+  const s = a.start_date_local || a.start_date || '';
+  return s.slice(0,10);
+}
+// Keep only real runs with distance; drop yoga/weights/workout/manual 0km junk.
+function stravaRunsOnly(){
+  const RUN_TYPES = ['Run','TrailRun','VirtualRun'];
+  return allActivities.filter(a=>{
+    const dist = (a.distance!=null) ? a.distance : (a.summary && a.summary.distance);
+    const type = a.sport_type || a.type || '';
+    return dist>=1000 && RUN_TYPES.indexOf(type)>=0;
+  });
+}
+
+function getUnifiedActivities(){
+  const src = getDataSource();
+  const C = window.COROS || {};
+  let list = [];
+  if(src!=='strava'){
+    list = list.concat((C.activities||[]).map(a=>({
+      date:a.date, name:a.name, dist:a.dist, pace:a.pace, hr:a.hr, tl:a.tl, type:a.type, source:'coros'
+    })));
+  }
+  if(src!=='coros'){
+    const stravaList = stravaRunsOnly()
+      .map(a=>{
+        const dist = (a.distance!=null) ? a.distance : (a.summary && a.summary.distance) || 0;
+        const spd = a.average_speed || (a.summary && a.summary.average_speed);
+        const elev = a.total_elevation_gain || (a.summary && a.summary.elevation_gain) || 0;
+        const type = a.sport_type || a.type || '';
+        return {
+          date: stravaLocalDate(a),
+          name: a.name||'Run',
+          dist: +(dist/1000).toFixed(2),
+          pace: fmtPaceFromSpeed(spd),
+          hr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
+          tl: parseTSS(a.description),
+          type: (type==='TrailRun' || elev>250) ? 'trail' : 'outdoor',
+          source:'strava'
+        };
+      });
+    if(src==='both'){
+      const usedIdx = new Set();
+      const merged = [];
+      list.forEach(ca=>{
+        const idx = stravaList.findIndex((sa,i)=> !usedIdx.has(i) && sa.date===ca.date && Math.abs(sa.dist-ca.dist)<1.5);
+        if(idx>=0){ usedIdx.add(idx); merged.push(Object.assign({}, ca, {source:'both'})); }
+        else merged.push(ca);
+      });
+      stravaList.forEach((sa,i)=>{ if(!usedIdx.has(i)) merged.push(sa); });
+      list = merged;
+    } else {
+      list = list.concat(stravaList);
+    }
+  }
+  return list.sort((a,b)=> (b.date||'').localeCompare(a.date||''));
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PMC BUILD
+// ═══════════════════════════════════════════════════════════════
+function buildPMCWithPlan(){
+  const src = getDataSource();
+  const C = window.COROS || {};
+  const todayStr = TODAY.toISOString().slice(0,10);
+  const nativeLoad = (src!=='strava') ? (C.load||{}) : {};
+  const tlMap = buildUnifiedLoadMap();
+
+  PLAN_WEEKS.forEach(wk=>{
+    for(let i=0;i<7;i++){
+      const ds = shiftDate(wk.start, i);
+      if(ds>todayStr && !tlMap[ds]){
+        const sess = wk.sessions[i];
+        if(sess && sess.km>0) tlMap[ds] = {tl:Math.round(wk.tss_avg*7*(sess.km/Math.max(wk.km,1))), source:'plan'};
+      }
+    }
+  });
+
+  const allDates = new Set([...Object.keys(nativeLoad), ...Object.keys(tlMap)]);
+  const sortedDates = [...allDates].filter(d=>d>='2026-03-01').sort();
+  if(!sortedDates.length) return [];
+
+  const series = [];
+  const CTL_K = 1-Math.exp(-1/42), ATL_K = 1-Math.exp(-1/7);
+  let ctl=0, atl=0;
+  const start = new Date(sortedDates[0]+'T12:00:00');
+  const end = new Date(RACE_DATE); end.setDate(end.getDate()+1);
+
+  for(let d=new Date(start); d<=end; d.setDate(d.getDate()+1)){
+    const ds = d.toISOString().slice(0,10);
+    const isPlan = ds > todayStr;
+    if(nativeLoad[ds] && !isPlan){
+      ctl = nativeLoad[ds].ctl;
+      atl = nativeLoad[ds].atl;
+    } else {
+      const tl = tlMap[ds] ? tlMap[ds].tl : 0;
+      ctl = ctl + (tl-ctl)*CTL_K;
+      atl = atl + (tl-atl)*ATL_K;
+    }
+    const tsb = ctl-atl;
+    series.push({
+      date:ds, tss: tlMap[ds] ? tlMap[ds].tl : 0,
+      ctl:+ctl.toFixed(1), atl:+atl.toFixed(1), tsb:+tsb.toFixed(1),
+      isPlan, source: tlMap[ds] ? tlMap[ds].source : (nativeLoad[ds]?'coros':'none')
+    });
+  }
+  return series;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// COUNTDOWN
+// ═══════════════════════════════════════════════════════════════
+function renderCountdown(){
+  const days = Math.ceil((RACE_DATE - TODAY)/86400000);
+  document.getElementById('cd-days').textContent = days>0 ? days : 'RACE';
+  document.getElementById('cd-weeks').textContent = days>0 ? Math.ceil(days/7)+'w' : '-';
+  const featured = getFeaturedRace();
+  const sub = featured ? (featured.name+' | '+featured.date+' | '+(RACE_TYPES[featured.type]||{}).label) : 'Chưa đặt Race A';
+  document.getElementById('header-sub').textContent = sub;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PMC CHARTS
+// ═══════════════════════════════════════════════════════════════
+function renderPmcMini(){
+  const today = TODAY.toISOString().slice(0,10);
+  const cutoff = shiftDate(today, -60);
+  const series = pmcData.filter(d=>d.date>=cutoff && d.date<=today);
+  if(!series.length) return;
+  const labels = series.map(d=>d.date.slice(5).replace('-','/'));
+  const datasets = [
+    {label:'CTL',data:series.map(d=>d.ctl),borderColor:'#58A6FF',backgroundColor:'rgba(88,166,255,.12)',fill:true,borderWidth:2,pointRadius:0,tension:.3,yAxisID:'y'},
+    {label:'ATL',data:series.map(d=>d.atl),borderColor:'#F85149',backgroundColor:'transparent',borderWidth:2,pointRadius:0,tension:.3,yAxisID:'y'},
+    {label:'TSB',data:series.map(d=>d.tsb),borderColor:'#3FB950',backgroundColor:'transparent',borderWidth:1.5,pointRadius:0,tension:.3,borderDash:[4,2],yAxisID:'y'},
+    {label:'TL',type:'bar',data:series.map(d=>d.tss),backgroundColor:'rgba(210,153,34,.55)',borderRadius:2,yAxisID:'y2'},
+  ];
+  const tc='#8B949E', gc='#30363D';
+  if(charts.pmcMini) charts.pmcMini.destroy();
+  charts.pmcMini = new Chart(document.getElementById('pmc-mini'),{
+    type:'line', data:{labels,datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},
+        tooltip:{backgroundColor:'#1C2330',borderColor:'#30363D',borderWidth:1,titleColor:'#E6EDF3',bodyColor:tc,
+          callbacks:{label:ctx=>ctx.dataset.label+': '+(ctx.parsed.y!=null?ctx.parsed.y.toFixed(1):'-')}}},
+      scales:{
+        x:{ticks:{color:tc,font:{size:10},maxTicksLimit:12,autoSkip:true},grid:{color:gc}},
+        y:{position:'left',ticks:{color:tc,font:{size:10}},grid:{color:gc}},
+        y2:{position:'right',ticks:{color:tc,font:{size:10}},grid:{drawOnChartArea:false}}
+      }
+    }
+  });
+}
+
+function renderPmcFull(){
+  const cutoff = shiftDate(TODAY.toISOString().slice(0,10), -pmcRange);
+  const series = pmcData.filter(d=>d.date>=cutoff);
+  if(!series.length) return;
+  const labels = series.map(d=>d.date.slice(5).replace('-','/'));
+  const datasets = [
+    {label:'CTL (Fitness)',data:series.map(d=>d.ctl),borderColor:'#58A6FF',backgroundColor:'rgba(88,166,255,.12)',fill:true,borderWidth:2.5,pointRadius:0,tension:.3,yAxisID:'y'},
+    {label:'ATL (Fatigue)',data:series.map(d=>d.atl),borderColor:'#F85149',backgroundColor:'transparent',borderWidth:2,pointRadius:0,tension:.3,yAxisID:'y'},
+    {label:'TSB (Form)',data:series.map(d=>d.tsb),borderColor:'#3FB950',backgroundColor:'transparent',borderWidth:1.5,pointRadius:0,tension:.3,borderDash:[5,2],yAxisID:'y'},
+    {label:'TL/ngày',type:'bar',data:series.map(d=>d.tss),
+     backgroundColor:series.map(d=>d.isPlan?'rgba(210,153,34,.3)':'rgba(210,153,34,.65)'),borderRadius:2,yAxisID:'y2'},
+  ];
+  const tc='#8B949E', gc='#30363D';
+  if(charts.pmcFull) charts.pmcFull.destroy();
+  charts.pmcFull = new Chart(document.getElementById('pmc-full'),{
+    type:'line', data:{labels,datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:true,labels:{color:tc,font:{size:11},boxWidth:14,padding:12}},
+        tooltip:{backgroundColor:'#1C2330',borderColor:'#30363D',borderWidth:1,titleColor:'#E6EDF3',bodyColor:tc,
+          callbacks:{label:ctx=>ctx.dataset.label+': '+(ctx.parsed.y!=null?ctx.parsed.y.toFixed(1):'-')}}},
+      scales:{
+        x:{ticks:{color:tc,font:{size:10},maxTicksLimit:16,autoSkip:true},grid:{color:gc}},
+        y:{position:'left',min:0,ticks:{color:tc,font:{size:10}},grid:{color:gc}},
+        y2:{position:'right',ticks:{color:'#D29922',font:{size:10}},grid:{drawOnChartArea:false}}
+      }
+    }
+  });
+  const latest = series[series.length-1];
+  if(latest){
+    document.getElementById('p-ctl').textContent = latest.ctl.toFixed(0);
+    document.getElementById('p-atl').textContent = latest.atl.toFixed(0);
+    const tsb = latest.tsb;
+    const pTsb = document.getElementById('p-tsb');
+    pTsb.textContent = (tsb>=0?'+':'')+tsb.toFixed(0);
+    pTsb.className = 'mv '+(tsb>5?'green':tsb>-10?'blue':tsb>-30?'amber':'red');
+    document.getElementById('p-tsb-desc').textContent = tsb>5?'Fresh - sẵn sàng tập nặng':tsb>-10?'Optimal - phong độ cao':tsb>-30?'Fatigued - cần nghỉ':'Overreached';
+    const featured = getFeaturedRace();
+    const idealCTL = featured ? (RACE_TYPES[featured.type]||RACE_TYPES.trail_100k).idealCTL : 80;
+    document.getElementById('p-ctl-pct').textContent = latest.ctl.toFixed(0)+'/'+idealCTL;
+    document.getElementById('p-ctl-bar').style.width = Math.min(latest.ctl/idealCTL*100,100)+'%';
+    const atlStatus = document.getElementById('p-atl-status');
+    if(latest.atl<100) atlStatus.innerHTML = '<span class="badge bg-green">An toàn</span>';
+    else if(latest.atl<130) atlStatus.innerHTML = '<span class="badge bg-amber">Khá cao</span>';
+    else atlStatus.innerHTML = '<span class="badge bg-red">Quá tải</span>';
+  }
+}
+function setPmcRange(r){ pmcRange=r; renderPmcFull(); }
+
+// ═══════════════════════════════════════════════════════════════
+// RUNNING FITNESS SCORE
+// ═══════════════════════════════════════════════════════════════
+function computeFitnessScore(){
+  const C = window.COROS || {};
+  const todayStr = TODAY.toISOString().slice(0,10);
+  const latest = pmcData.length ? pmcData[pmcData.length-1] : null;
+  const ctl = latest ? latest.ctl : 0;
+
+  const featured = getFeaturedRace();
+  const idealCTL = featured ? (RACE_TYPES[featured.type]||RACE_TYPES.trail_100k).idealCTL : 70;
+  const aerobicScore = Math.min(ctl/idealCTL*40, 40);
+
+  const pastDate = shiftDate(todayStr, -28);
+  const pastPt = pmcData.find(d=>d.date===pastDate);
+  const ctlPast = pastPt ? pastPt.ctl : ctl;
+  const growth = ctl - ctlPast;
+  const trendScore = Math.max(0, Math.min((growth+5)/15*20, 20));
+
+  let hitWeeks=0, totalWeeks=0;
+  const unified = getUnifiedActivities();
+  PLAN_WEEKS.forEach(wk=>{
+    if(wk.start>todayStr) return;
+    totalWeeks++;
+    const wEnd = shiftDate(wk.start, 6);
+    const wKm = unified.filter(a=>a.date>=wk.start && a.date<=wEnd).reduce((s,a)=>s+(a.dist||0),0);
+    if(wKm >= wk.km*0.8) hitWeeks++;
+  });
+  const consistencyScore = totalWeeks ? (hitWeeks/totalWeeks)*20 : 10;
+
+  const last14 = pmcData.filter(d=>d.date>=shiftDate(todayStr,-14) && d.date<=todayStr);
+  const avgTsb = last14.length ? last14.reduce((s,d)=>s+d.tsb,0)/last14.length : 0;
+  const tsbHealthScore = Math.max(0, Math.min((avgTsb+30)/40*10, 10));
+
+  const hrvEntries = Object.keys(C.hrv||{}).filter(d=>d>=shiftDate(todayStr,-14));
+  const baseline = (C.meta && C.meta.hrvBaseline) || 55;
+  const hrvOk = hrvEntries.filter(d=>C.hrv[d] >= baseline*0.85).length;
+  const hrvRatio = hrvEntries.length ? hrvOk/hrvEntries.length : 0.8;
+  const hrvScore = hrvRatio*10;
+
+  const recoveryScore = tsbHealthScore + hrvScore;
+  const total = Math.round(aerobicScore+trendScore+consistencyScore+recoveryScore);
+
+  return {total, aerobicScore, trendScore, consistencyScore, recoveryScore, ctl, growth, hitWeeks, totalWeeks, avgTsb};
+}
+
+function renderFitnessScore(){
+  const s = computeFitnessScore();
+  document.getElementById('fs-total').textContent = s.total;
+  const circumference = 301.6;
+  const offset = circumference - (Math.min(s.total,100)/100)*circumference;
+  const ring = document.getElementById('fs-ring');
+  ring.style.strokeDashoffset = offset;
+  ring.style.stroke = s.total>=80?'#3FB950':s.total>=65?'#58A6FF':s.total>=50?'#D29922':'#F85149';
+  let verdict;
+  if(s.total>=80) verdict='Xuất sắc - nền tảng vững cho ultra';
+  else if(s.total>=65) verdict='Tốt - đang đi đúng hướng';
+  else if(s.total>=50) verdict='Đang xây dựng - cần thêm thời gian';
+  else verdict='Cần cải thiện - tăng tần suất & khối lượng';
+  document.getElementById('fs-verdict').textContent = verdict;
+  document.getElementById('fs-bar-aero').style.width = (s.aerobicScore/40*100)+'%';
+  document.getElementById('fs-val-aero').textContent = s.aerobicScore.toFixed(0)+'/40';
+  document.getElementById('fs-bar-trend').style.width = (s.trendScore/20*100)+'%';
+  document.getElementById('fs-val-trend').textContent = s.trendScore.toFixed(0)+'/20';
+  document.getElementById('fs-bar-cons').style.width = (s.consistencyScore/20*100)+'%';
+  document.getElementById('fs-val-cons').textContent = s.consistencyScore.toFixed(0)+'/20 ('+s.hitWeeks+'/'+s.totalWeeks+' tuần)';
+  document.getElementById('fs-bar-rec').style.width = (s.recoveryScore/20*100)+'%';
+  document.getElementById('fs-val-rec').textContent = s.recoveryScore.toFixed(0)+'/20';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RECENT ACTIVITIES + WEEK KM
+// ═══════════════════════════════════════════════════════════════
+const SRC_LABEL = {coros:'Coros', strava:'Strava', both:'Coros+Strava'};
+const SRC_CLASS = {coros:'src-coros', strava:'src-strava', both:'src-both'};
+
+function renderRecentActivities(){
+  const list = getUnifiedActivities().slice(0,8);
+  const el = document.getElementById('recent-list');
+  if(!list.length){
+    el.innerHTML = '<p style="font-size:12px;color:var(--muted)">Chưa có dữ liệu. Kiểm tra nguồn dữ liệu trong Cài đặt.</p>';
+    return;
+  }
+  const icoMap = {trail:'⛰', outdoor:'🏃', indoor:'🏃'};
+  const rows = list.map(a=>{
+    const ico = icoMap[a.type] || '🏃';
+    const srcTag = '<span class="src-tag '+(SRC_CLASS[a.source]||'')+'">'+(SRC_LABEL[a.source]||a.source)+'</span>';
+    return '<div class="act-row">'
+      + '<div class="act-ico">'+ico+'</div>'
+      + '<div class="act-info">'
+      +   '<div class="act-name">'+a.name+srcTag+'</div>'
+      +   '<div class="act-meta">'+(a.date||'').slice(5).replace('-','/')+' | '+(a.pace||'-')+'/km'+(a.hr?' | HR '+a.hr:'')+'</div>'
+      + '</div>'
+      + '<div class="act-right">'
+      +   '<div class="act-km">'+(a.dist||0).toFixed(1)+' km</div>'
+      +   (a.tl ? '<div class="act-tss">TL '+a.tl+'</div>' : '')
+      + '</div>'
+      + '</div>';
+  }).join('');
+  el.innerHTML = rows;
+  document.getElementById('last-updated').textContent = 'Cập nhật: '+new Date().toLocaleTimeString('vi-VN');
+}
+
+function getCurrentWeek(){
+  const todayStr = TODAY.toISOString().slice(0,10);
+  for(let i=PLAN_WEEKS.length-1;i>=0;i--) if(PLAN_WEEKS[i].start<=todayStr) return PLAN_WEEKS[i];
+  return PLAN_WEEKS[0];
+}
+
+function updateWeekKm(){
+  const week = getCurrentWeek();
+  const wEnd = shiftDate(week.start, 6);
+  const acts = getUnifiedActivities().filter(a=>a.date>=week.start && a.date<=wEnd);
+  const wKm = acts.reduce((s,a)=>s+(a.dist||0),0);
+  document.getElementById('ov-week-km').textContent = wKm.toFixed(1);
+  document.getElementById('ov-week-sub').textContent = 'km tuần này | '+acts.length+' buổi';
+  document.getElementById('ov-week-plan-km').textContent = week.km+'km';
+  document.getElementById('ov-week-bar').style.width = Math.min(wKm/week.km*100,100)+'%';
+}
+
+// ═══════════════════════════════════════════════════════════════
+// OVERVIEW METRICS
+// ═══════════════════════════════════════════════════════════════
+function updateOverviewMetrics(){
+  const latest = pmcData.length ? pmcData[pmcData.length-1] : null;
+  if(latest){
+    document.getElementById('m-ctl').textContent = latest.ctl.toFixed(0);
+    document.getElementById('m-atl').textContent = latest.atl.toFixed(0);
+    const tsb = latest.tsb;
+    const tsbEl = document.getElementById('m-tsb');
+    tsbEl.textContent = (tsb>=0?'+':'')+tsb.toFixed(0);
+    tsbEl.style.color = tsb>5?'#3FB950':tsb>-10?'#58A6FF':tsb>-30?'#D29922':'#F85149';
+    document.getElementById('m-tsb-label').textContent = tsb>5?'Fresh':tsb>-10?'Optimal':tsb>-30?'Fatigued':'Overreached';
+  }
+  const C = window.COROS || {};
+  if(C.meta){
+    document.getElementById('ov-recovery').textContent = (C.meta.recovery? C.meta.recovery.pct : '-') + '%';
+    document.getElementById('ov-vo2').textContent = C.meta.vo2max || '-';
+    document.getElementById('ov-thresh').textContent = C.meta.thresholdPace || '-';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// FEATURED RACE
+// ═══════════════════════════════════════════════════════════════
+function getRaceTargets(){ return LS.get('race_targets') || []; }
+function getFeaturedRace(){
+  const targets = getRaceTargets();
+  return targets.find(t=>t.slot==='A') || targets[0] || null;
+}
+function syncRaceDate(){
+  const f = getFeaturedRace();
+  RACE_DATE = f ? new Date(f.date+'T05:00:00+07:00') : new Date(DEFAULT_RACE_DATE);
+}
+function renderFeaturedRaceCard(){
+  const f = getFeaturedRace();
+  const el = document.getElementById('featured-race-content');
+  if(!f){ el.innerHTML = 'Chưa đặt mục tiêu Race A.'; return; }
+  const p = predictRace(f);
+  if(!p){ el.innerHTML = '<strong>'+f.name+'</strong><br>'+f.date; return; }
+  el.innerHTML = '<div style="font-size:14px;font-weight:600;margin-bottom:4px">'+f.name+'</div>'
+    + '<div style="font-size:22px;font-weight:700;font-family:var(--mono);color:'+p.color+'">'+p.total+'<span style="font-size:12px;color:var(--muted)"> điểm</span></div>'
+    + '<div style="font-size:11px;color:'+p.color+';font-weight:600;margin-top:2px">'+p.verdict+'</div>'
+    + '<div style="font-size:11px;color:var(--muted);margin-top:4px">Xác suất: <strong>'+p.chance+'</strong></div>'
+    + (p.estFinish!=null?'<div style="font-size:11px;color:var(--blue);margin-top:2px">Ước tính về đích: <strong>'+fmtMin(p.estFinish)+'</strong></div>':'');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// RACE TARGETS
+// ═══════════════════════════════════════════════════════════════
+function parseHHMM(v){
+  if(!v) return null;
+  const parts = v.split(':');
+  if(parts.length!==2) return null;
+  const h = parseInt(parts[0]), m = parseInt(parts[1]);
+  if(isNaN(h)||isNaN(m)) return null;
+  return h*60+m;
+}
+function fmtMin(min){
+  if(min==null) return '-';
+  const h = Math.floor(min/60), m = Math.round(min%60);
+  return h+'h'+String(m).padStart(2,'0');
+}
+
+function addRaceTarget(){
+  const slot = document.getElementById('rt-slot').value;
+  const name = document.getElementById('rt-name').value.trim() || ('Race '+slot);
+  const type = document.getElementById('rt-type').value;
+  const date = document.getElementById('rt-date').value;
+  const cutoff = parseInt(document.getElementById('rt-cutoff').value)||0;
+  const ctlTarget = parseInt(document.getElementById('rt-ctl-target').value)||80;
+  const tsbTarget = parseInt(document.getElementById('rt-tsb-target').value)||10;
+  const timeBest = parseHHMM(document.getElementById('rt-time-best').value);
+  const timeWorst = parseHHMM(document.getElementById('rt-time-worst').value);
+  if(!date){ alert('Nhập ngày race'); return; }
+  let targets = getRaceTargets().filter(t=>t.slot!==slot);
+  targets.push({id:Date.now(), slot, name, type, date, cutoff, ctlTarget, tsbTarget, timeBest, timeWorst});
+  targets.sort((a,b)=> a.slot.localeCompare(b.slot));
+  LS.set('race_targets', targets);
+  syncRaceDate();
+  pmcData = buildPMCWithPlan();
+  renderCountdown();
+  renderPmcMini();
+  renderFeaturedRaceCard();
+  renderRaceTab();
+}
+
+function delRaceTarget(id){
+  const targets = getRaceTargets().filter(t=>t.id!==id);
+  LS.set('race_targets', targets);
+  syncRaceDate();
+  pmcData = buildPMCWithPlan();
+  renderCountdown();
+  renderPmcMini();
+  renderFeaturedRaceCard();
+  renderRaceTab();
+}
+
+function predictRace(target){
+  const rt = RACE_TYPES[target.type] || RACE_TYPES.trail_100k;
+  const racePt = pmcData.find(d=>d.date===target.date) || (pmcData.length?pmcData[pmcData.length-1]:null);
+  if(!racePt) return null;
+  const acts = getUnifiedActivities().filter(a=>a && a.dist>0);
+  const ctl = racePt.ctl, atl = racePt.atl, tsb = racePt.tsb;
+  const daysLeft = Math.ceil((new Date(target.date)-TODAY)/86400000);
+
+  const fitScore = Math.min(ctl/rt.idealCTL*60, 60);
+  const tsbIdeal = target.tsbTarget;
+  const formDiff = Math.abs(tsb - tsbIdeal);
+  const formScore = Math.max(0, 25 - formDiff*1.5);
+
+  const distArr = acts.map(a=>a.dist||0);
+  const longestKm = distArr.length ? Math.max(...distArr) : 0;
+  const longScore = Math.min(longestKm/Math.max(rt.dist,1)*5, 5);
+  const ultraRaces = acts.filter(a=>a.dist>=40 && a.type==='trail');
+  const longTrails = acts.filter(a=>a.dist>=20 && a.type==='trail');
+  const trailScore = Math.min(ultraRaces.length*2 + longTrails.length*0.5, 4);
+  const threeMoAgo = shiftDate(TODAY.toISOString().slice(0,10), -90);
+  const recentKm = acts.filter(a=>a.date>=threeMoAgo).reduce((s,a)=>s+(a.dist||0),0);
+  const volumeScore = Math.min(recentKm/600*3, 3);
+  const hillSessions = acts.filter(a=>{
+    if(a.type!=='trail') return false;
+    const parts = (a.pace||'').split(':');
+    const paceSec = parts.length===2 ? parseInt(parts[0])*60+parseInt(parts[1]) : 0;
+    return paceSec>600;
+  });
+  const dpScore = Math.min(hillSessions.length*0.75, 3);
+  const expScore = Math.min(longScore+trailScore+volumeScore+dpScore, 15);
+
+  const total = Math.round(fitScore+formScore+expScore);
+  let verdict, color, chance;
+  if(total>=85){ verdict='Rất tốt - hoàn thành trong tầm tay'; color='#3FB950'; chance='85-95%'; }
+  else if(total>=70){ verdict='Tốt - có thể hoàn thành nếu tập đúng kế hoạch'; color='#58A6FF'; chance='65-80%'; }
+  else if(total>=55){ verdict='Cần nỗ lực - rủi ro không hoàn thành còn cao'; color='#D29922'; chance='40-60%'; }
+  else{ verdict='Chưa đủ sẵn sàng - cần thêm thời gian tập'; color='#F85149'; chance='<35%'; }
+
+  let estFinish = null;
+  if(target.timeBest!=null && target.timeWorst!=null){
+    const frac = Math.max(0, Math.min(total/100, 1));
+    estFinish = target.timeWorst - frac*(target.timeWorst-target.timeBest);
+  }
+
+  return {
+    total, fitScore:fitScore.toFixed(1), formScore:formScore.toFixed(1), expScore:expScore.toFixed(1),
+    verdict, color, chance,
+    ctl:ctl.toFixed(0), atl:atl.toFixed(0), tsb:tsb.toFixed(0),
+    daysLeft, ctlGap:Math.max(0,rt.minCTL-ctl).toFixed(0),
+    expDetail:[
+      'Buổi dài nhất: '+longestKm.toFixed(1)+'km -> '+longScore.toFixed(1)+'/5',
+      'Trail/Ultra: '+ultraRaces.length+' races >=40km, '+longTrails.length+' trail >=20km -> '+trailScore.toFixed(1)+'/4',
+      'Khối lượng 3 tháng: '+recentKm.toFixed(0)+'km -> '+volumeScore.toFixed(1)+'/3',
+      'Buổi leo dốc: '+hillSessions.length+' sessions -> '+dpScore.toFixed(1)+'/3'
+    ],
+    estFinish
+  };
+}
+
+function renderRaceTab(){
+  const targets = getRaceTargets();
+  const listEl = document.getElementById('race-targets-list');
+  const predEl = document.getElementById('race-prediction-panel');
+  if(!targets.length){
+    listEl.innerHTML = '<p style="font-size:12px;color:var(--muted)">Chưa có race target.</p>';
+    predEl.innerHTML = '<p style="font-size:12px;color:var(--muted)">Thêm race target để xem dự báo.</p>';
+    return;
+  }
+  listEl.innerHTML = targets.map(t=>{
+    const rt = RACE_TYPES[t.type] || {};
+    const daysLeft = Math.ceil((new Date(t.date)-TODAY)/86400000);
+    const timeRange = (t.timeBest!=null && t.timeWorst!=null) ? (fmtMin(t.timeBest)+' - '+fmtMin(t.timeWorst)) : '-';
+    return '<div class="race-target'+(t.slot==='A'?' featured':'')+'">'
+      + '<button class="rt-del" onclick="delRaceTarget('+t.id+')">x</button>'
+      + '<div class="rt-head">'
+      +   '<div class="slot-badge slot-'+t.slot+'">'+t.slot+'</div>'
+      +   '<div>'
+      +     '<div class="rt-name">'+t.name+'</div>'
+      +     '<div style="font-size:11px;color:var(--muted)">'+(rt.label||t.type)+' | '+t.date+' | còn '+daysLeft+' ngày</div>'
+      +   '</div>'
+      + '</div>'
+      + '<div style="display:flex;gap:12px;font-size:11px;color:var(--muted);flex-wrap:wrap">'
+      +   '<span>CTL target: <strong style="color:var(--text)">'+t.ctlTarget+'</strong></span>'
+      +   '<span>TSB target: <strong style="color:var(--text)">+'+t.tsbTarget+'</strong></span>'
+      +   '<span>Mục tiêu giờ: <strong style="color:var(--text)">'+timeRange+'</strong></span>'
+      + '</div>'
+      + '</div>';
+  }).join('');
+
+  predEl.innerHTML = targets.map(t=>{
+    const p = predictRace(t);
+    if(!p) return '<p style="font-size:12px;color:var(--muted)">Chưa đủ dữ liệu cho '+t.name+'.</p>';
+    const expRows = p.expDetail.map(d=>'<div style="padding:2px 0">- '+d+'</div>').join('');
+    const estRow = p.estFinish!=null
+      ? '<div style="font-size:11px;color:var(--blue);margin-top:6px">Ước tính về đích: <strong>'+fmtMin(p.estFinish)+'</strong></div>'
+      : '';
+    const gapRow = (+p.ctlGap>0)
+      ? '<div style="font-size:11px;color:var(--amber);margin-top:8px">CTL thấp hơn mức tối thiểu '+p.ctlGap+' điểm - cần tăng tải trong '+p.daysLeft+' ngày.</div>'
+      : '';
+    return '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:12px">'
+      + '<div style="display:flex;align-items:center;gap:6px;margin-bottom:10px">'
+      +   '<div class="slot-badge slot-'+t.slot+'">'+t.slot+'</div>'
+      +   '<div style="font-weight:600;font-size:13px">'+t.name+'</div>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">'
+      +   '<div style="font-size:32px;font-weight:700;font-family:var(--mono);color:'+p.color+'">'+p.total+'</div>'
+      +   '<div>'
+      +     '<div style="font-size:12px;font-weight:600;color:'+p.color+'">'+p.verdict+'</div>'
+      +     '<div style="font-size:11px;color:var(--muted)">Xác suất hoàn thành: <strong style="color:'+p.color+'">'+p.chance+'</strong></div>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="fit-bar"><div class="fit-label">Fitness</div><div class="fit-track"><div class="fit-fill" style="width:'+(p.fitScore/60*100)+'%;background:var(--blue)"></div></div><div class="fit-val">'+p.fitScore+'/60</div></div>'
+      + '<div class="fit-bar"><div class="fit-label">Form</div><div class="fit-track"><div class="fit-fill" style="width:'+(p.formScore/25*100)+'%;background:var(--green)"></div></div><div class="fit-val">'+p.formScore+'/25</div></div>'
+      + '<div class="fit-bar"><div class="fit-label">Kinh nghiệm</div><div class="fit-track"><div class="fit-fill" style="width:'+(p.expScore/15*100)+'%;background:var(--purple)"></div></div><div class="fit-val">'+p.expScore+'/15</div></div>'
+      + '<div style="display:flex;gap:12px;margin-top:10px;flex-wrap:wrap;font-size:11px">'
+      +   '<div style="background:var(--bg);border-radius:5px;padding:6px 10px">CTL: <strong>'+p.ctl+'</strong></div>'
+      +   '<div style="background:var(--bg);border-radius:5px;padding:6px 10px">ATL: <strong>'+p.atl+'</strong></div>'
+      +   '<div style="background:var(--bg);border-radius:5px;padding:6px 10px">TSB: <strong>'+(p.tsb>=0?'+':'')+p.tsb+'</strong></div>'
+      + '</div>'
+      + estRow
+      + '<div style="margin-top:10px;padding:8px;background:var(--bg);border-radius:6px;font-size:11px;color:var(--muted)">'
+      +   '<div style="font-weight:600;color:var(--text);margin-bottom:5px">Kinh nghiệm ('+p.expScore+'/15) - từ dữ liệu thực tế:</div>'
+      +   expRows
+      + '</div>'
+      + gapRow
+      + '</div>';
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PLAN TAB
+// ═══════════════════════════════════════════════════════════════
+function renderWeekPlanMini(){
+  const week = getCurrentWeek();
+  const DN = ['CN','T2','T3','T4','T5','T6','T7'];
+  const WEEK_ORDER = [1,2,3,4,5,6,0];
+  // week.start là ngày đầu tuần; tính ngày cho từng buổi theo weekday (d) so với đầu tuần
+  const startDow = new Date(week.start+'T12:00:00').getDay();
+  let html = '<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Tuần '+week.w+' | <strong style="color:var(--text)">'+week.km+' km mục tiêu</strong></div>';
+  WEEK_ORDER.forEach(dow=>{
+    const s = week.sessions.find(x=>x.d===dow);
+    if(!s) return;
+    const offset = (dow - startDow + 7) % 7;
+    const ds = shiftDate(week.start, offset);
+    const d = new Date(ds+'T12:00:00');
+    const isToday = ds===TODAY.toISOString().slice(0,10);
+    const isPast = ds<TODAY.toISOString().slice(0,10) && !isToday;
+    const corosSess = ((window.COROS && window.COROS.plannedSessions) || []).find(p=>p.date===ds);
+    const label = corosSess ? (corosSess.type+' <span class="src-tag src-coros">Coros</span>') : s.l;
+    const km = corosSess ? corosSess.dist+'km' : (s.km?s.km+'km':'-');
+    html += '<div class="plan-row'+(isToday?' today':'')+(isPast?' past':'')+'">'
+      + '<div class="plan-day">'+DN[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+'</div>'
+      + '<div>'+label+'</div>'
+      + '<div class="plan-km">'+km+'</div>'
+      + '</div>';
+  });
+  document.getElementById('week-plan-mini').innerHTML = html;
+}
+
+function renderPlanTab(){
+  const week = getCurrentWeek();
+  const DN = ['CN','T2','T3','T4','T5','T6','T7'];
+  const WEEK_ORDER = [1,2,3,4,5,6,0];
+  const startDow = new Date(week.start+'T12:00:00').getDay();
+  let html = '<div style="font-size:11px;color:var(--muted);margin-bottom:10px">Tuần '+week.w+' | <strong style="color:var(--text)">'+week.km+' km</strong> | <span style="color:'+PHASE_COLOR[week.phase]+';font-weight:600;text-transform:uppercase">'+week.phase+'</span></div>';
+  WEEK_ORDER.forEach(dow=>{
+    const s = week.sessions.find(x=>x.d===dow);
+    if(!s) return;
+    const offset = (dow - startDow + 7) % 7;
+    const ds = shiftDate(week.start, offset);
+    const d = new Date(ds+'T12:00:00');
+    const isToday = ds===TODAY.toISOString().slice(0,10);
+    const isPast = ds<TODAY.toISOString().slice(0,10) && !isToday;
+    html += '<div class="plan-row'+(isToday?' today':'')+(isPast?' past':'')+'">'
+      + '<div class="plan-day">'+DN[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+'</div>'
+      + '<div style="font-size:12px">'+s.l+'</div>'
+      + '<div class="plan-km">'+(s.km?s.km+'km':'-')+'</div>'
+      + '</div>';
+  });
+  document.getElementById('plan-week-detail').innerHTML = html;
+
+  const todayStr = TODAY.toISOString().slice(0,10);
+  let h2 = '';
+  PLAN_WEEKS.forEach(wk=>{
+    const wEnd = shiftDate(wk.start,6);
+    const isActive = wk.start<=todayStr && todayStr<=wEnd;
+    const isDone = wEnd<todayStr;
+    h2 += '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px'+(isDone?';opacity:.4':'')+'">'
+      + '<div style="width:44px;font-weight:600;color:'+PHASE_COLOR[wk.phase]+'">W'+wk.w+'</div>'
+      + '<div style="flex:1">'+wk.start.slice(5).replace('-','/')+'</div>'
+      + '<div style="font-weight:500">'+wk.km+' km</div>'
+      + '<div style="font-size:10px;font-weight:700;text-transform:uppercase;color:'+PHASE_COLOR[wk.phase]+';min-width:40px;text-align:right">'+wk.phase+'</div>'
+      + (isActive?'<div style="font-size:10px;background:var(--green);color:#000;padding:1px 6px;border-radius:10px;font-weight:700">NOW</div>':'')
+      + '</div>';
+  });
+  document.getElementById('plan-13week').innerHTML = h2;
+  renderPlanVolumeChart();
+  renderPlanEditor();
+}
+
+const DOW_NAMES = ['CN','T2','T3','T4','T5','T6','T7'];
+const PHASE_OPTIONS = ['base','build','peak','taper','race'];
+
+function renderPlanEditor(){
+  const el = document.getElementById('plan-editor');
+  if(!el) return;
+  let html = '';
+  PLAN_WEEKS.forEach((wk,wIdx)=>{
+    const totalKm = wk.sessions.reduce((s,x)=>s+(x.km||0),0);
+    html += '<div style="border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-bottom:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">'
+      +   '<span style="font-weight:700;color:'+PHASE_COLOR[wk.phase]+';min-width:34px">W'+wk.w+'</span>'
+      +   '<input type="date" value="'+wk.start+'" onchange="updateWeekField('+wIdx+',\'start\',this.value)" style="width:150px">'
+      +   '<select onchange="updateWeekField('+wIdx+',\'phase\',this.value)" style="width:110px">'
+      +     PHASE_OPTIONS.map(p=>'<option value="'+p+'"'+(p===wk.phase?' selected':'')+'>'+p+'</option>').join('')
+      +   '</select>'
+      +   '<span style="font-size:11px;color:var(--muted)">Mục tiêu km:</span>'
+      +   '<input type="number" value="'+wk.km+'" onchange="updateWeekField('+wIdx+',\'km\',this.value)" style="width:70px">'
+      +   '<span style="font-size:11px;color:var(--muted)">Tổng thực: <strong style="color:var(--text)">'+totalKm+'km</strong></span>'
+      +   '<button class="btn btn-ghost btn-sm" style="margin-left:auto;color:var(--red)" onclick="delPlanWeek('+wIdx+')">✕ Xoá tuần</button>'
+      + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">';
+    // Hiển thị theo thứ tự tuần T2->CN (d:1,2,3,4,5,6,0) nhưng giữ index gốc để sửa đúng phần tử
+    const WEEK_ORDER = [1,2,3,4,5,6,0];
+    const ordered = WEEK_ORDER
+      .map(dow => { const sIdx = wk.sessions.findIndex(s=>s.d===dow); return sIdx>=0 ? {s:wk.sessions[sIdx], sIdx} : null; })
+      .filter(Boolean);
+    ordered.forEach(({s,sIdx})=>{
+      html += '<div style="background:var(--surface2);border-radius:6px;padding:6px">'
+        + '<div style="font-size:10px;color:var(--muted);font-weight:600;margin-bottom:3px">'+DOW_NAMES[s.d]+'</div>'
+        + '<input value="'+(s.l||'').replace(/"/g,'&quot;')+'" onchange="updateSessionField('+wIdx+','+sIdx+',\'l\',this.value)" style="font-size:11px;padding:4px 6px;margin-bottom:4px" placeholder="Buổi tập">'
+        + '<input type="number" value="'+(s.km||0)+'" onchange="updateSessionField('+wIdx+','+sIdx+',\'km\',this.value)" style="font-size:11px;padding:4px 6px" placeholder="km">'
+        + '</div>';
+    });
+    html += '</div></div>';
+  });
+  el.innerHTML = html;
+}
+
+function renderPlanVolumeChart(){
+  const unified = getUnifiedActivities();
+  const actualByWeek = {};
+  PLAN_WEEKS.forEach(wk=>{
+    const wEnd = shiftDate(wk.start,6);
+    actualByWeek[wk.w] = unified.filter(a=>a.date>=wk.start && a.date<=wEnd).reduce((s,a)=>s+(a.dist||0),0);
+  });
+  const labels = PLAN_WEEKS.map(w=>'W'+w.w);
+  const plan = PLAN_WEEKS.map(w=>w.km);
+  const actual = PLAN_WEEKS.map(w=>+(actualByWeek[w.w]||0).toFixed(1));
+  const todayStr = TODAY.toISOString().slice(0,10);
+  if(charts.planVol) charts.planVol.destroy();
+  charts.planVol = new Chart(document.getElementById('plan-volume-chart'),{
+    type:'bar',
+    data:{labels,datasets:[
+      {label:'Kế hoạch',data:plan,backgroundColor:'rgba(88,166,255,.2)',borderColor:'#58A6FF',borderWidth:1,borderRadius:3},
+      {label:'Thực tế',data:actual,backgroundColor:PLAN_WEEKS.map(w=>w.start<=todayStr?'rgba(63,185,80,.7)':'rgba(63,185,80,.2)'),borderRadius:3},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,labels:{color:'#8B949E',font:{size:10},boxWidth:14}}},
+      scales:{x:{ticks:{color:'#8B949E',font:{size:10}},grid:{color:'#30363D'}},
+              y:{ticks:{color:'#8B949E',font:{size:10},callback:v=>v+'km'},grid:{color:'#30363D'}}}}
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// STRAVA OAUTH
+// ═══════════════════════════════════════════════════════════════
+function saveConfig(){
+  const id = document.getElementById('cfg-id').value.trim();
+  const sec = document.getElementById('cfg-secret').value.trim();
+  if(id) LS.set('client_id', id);
+  if(sec) LS.set('client_secret', sec);
+  document.getElementById('cfg-status').textContent = 'Đã lưu';
+}
+function stravaConnect(){
+  const id = LS.get('client_id');
+  if(!id){ showTab('settings'); alert('Nhập Client ID trước'); return; }
+  const redirect = encodeURIComponent(window.location.href.split('?')[0]);
+  window.location.href = 'https://www.strava.com/oauth/authorize?client_id='+id+'&response_type=code&redirect_uri='+redirect+'&approval_prompt=force&scope=activity:read_all';
+}
+async function exchangeToken(code){
+  const id = LS.get('client_id'), sec = LS.get('client_secret');
+  if(!id||!sec){ showTab('settings'); return; }
+  try{
+    const r = await fetch('https://www.strava.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({client_id:id,client_secret:sec,code,grant_type:'authorization_code'})});
+    const d = await r.json();
+    if(d.access_token){ LS.set('token',d.access_token); LS.set('refresh',d.refresh_token); LS.set('expires',d.expires_at); await loadAllData(); }
+  }catch(e){ console.error(e); }
+}
+async function ensureToken(){
+  const exp = LS.get('expires');
+  if(exp && Date.now()/1000 > exp-300){
+    const id=LS.get('client_id'), sec=LS.get('client_secret'), ref=LS.get('refresh');
+    if(ref){
+      try{
+        const r = await fetch('https://www.strava.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({client_id:id,client_secret:sec,refresh_token:ref,grant_type:'refresh_token'})});
+        const d = await r.json();
+        if(d.access_token){ LS.set('token',d.access_token); LS.set('refresh',d.refresh_token); LS.set('expires',d.expires_at); }
+      }catch(e){}
+    }
+  }
+  return LS.get('token');
+}
+async function testStrava(){
+  const tok = await ensureToken();
+  if(!tok){ document.getElementById('cfg-status').textContent='Chưa có token'; return; }
+  try{
+    const r = await fetch('https://www.strava.com/api/v3/athlete',{headers:{Authorization:'Bearer '+tok}});
+    const d = await r.json();
+    if(d.firstname){ document.getElementById('cfg-status').textContent='OK: '+d.firstname+' '+d.lastname; await loadAllData(); }
+    else document.getElementById('cfg-status').textContent='Lỗi: '+JSON.stringify(d);
+  }catch(e){ document.getElementById('cfg-status').textContent='Lỗi: '+e.message; }
+}
+async function fetchStravaActivities(){
+  const tok = await ensureToken();
+  if(!tok) return false;
+  try{
+    const after = Math.floor((Date.now()-150*86400000)/1000);
+    const r = await fetch('https://www.strava.com/api/v3/athlete/activities?per_page=100&after='+after,{headers:{Authorization:'Bearer '+tok}});
+    const acts = await r.json();
+    if(Array.isArray(acts)){ allActivities = acts; return true; }
+  }catch(e){ console.log('Strava fetch failed', e); }
+  return false;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MASTER LOAD
+// ═══════════════════════════════════════════════════════════════
+async function loadAllData(){
+  const src = getDataSource();
+  document.getElementById('auth-bar').style.display = 'none';
+  if(src!=='coros'){
+    const tok = LS.get('token');
+    if(!tok){ document.getElementById('auth-bar').style.display = 'flex'; }
+    else { await fetchStravaActivities(); }
+  }
+  syncRaceDate();
+  pmcData = buildPMCWithPlan();
+  updateOverviewMetrics();
+  renderRecentActivities();
+  updateWeekKm();
+  renderPmcMini();
+  renderWeekPlanMini();
+  renderFitnessScore();
+  renderFeaturedRaceCard();
+  renderCountdown();
+  renderSourceUI();
+  const badge = document.getElementById('live-badge');
+  const conn = document.getElementById('strava-conn-status');
+  if(src==='coros'){
+    badge.innerHTML = '<span class="badge bg-blue" style="margin-left:4px">Coros</span>';
+    conn.innerHTML = '<span class="badge bg-blue">Coros</span>';
+  } else if(src==='strava'){
+    const ok = allActivities.length>0;
+    badge.innerHTML = ok ? '<span class="badge bg-green" style="margin-left:4px">Strava</span>' : '';
+    conn.innerHTML = ok ? '<span class="badge bg-green">Strava OK</span>' : '<span class="badge bg-amber">Strava chưa kết nối</span>';
+  } else {
+    const okS = allActivities.length>0;
+    badge.innerHTML = '<span class="badge bg-purple" style="margin-left:4px">Coros+Strava</span>';
+    conn.innerHTML = '<span class="badge '+(okS?'bg-purple':'bg-amber')+'">'+(okS?'Coros+Strava OK':'Coros (Strava chưa kết nối)')+'</span>';
+  }
+}
+
+function clearData(){
+  if(!confirm('Xoá toàn bộ cache?')) return;
+  ['token','refresh','expires','client_id','client_secret','race_targets','dash_name','data_source'].forEach(k=>LS.del(k));
+  location.reload();
+}
+
+function renderSettingsTab(){
+  applyDashName();
+  renderSourceUI();
+  const id=LS.get('client_id'), sec=LS.get('client_secret');
+  if(id) document.getElementById('cfg-id').value=id;
+  if(sec) document.getElementById('cfg-secret').value=sec;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════════
+function ensureDefaultRaceTarget(){
+  const targets = getRaceTargets();
+  if(!targets.length){
+    LS.set('race_targets', [{id:1, slot:'A', name:'VMM 100km 2026', type:'trail_100k',
+      date:'2026-09-19', cutoff:1680, ctlTarget:80, tsbTarget:10, timeBest:22*60, timeWorst:26*60}]);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', async ()=>{
+  applyDashName();
+  ensureDefaultRaceTarget();
+  syncRaceDate();
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  if(code){ history.replaceState({},'',window.location.pathname); await exchangeToken(code); }
+  await loadAllData();
+});
+</script>
+</body>
+</html>
